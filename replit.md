@@ -4,6 +4,15 @@
 
 This is an industry-grade network vulnerability scanner that combines a React/TypeScript frontend with an Express.js/Node.js backend. The application allows users to scan local networks for security vulnerabilities, identify devices, detect open ports, and assess risk levels in real-time. It features a professional dark-themed cybersecurity dashboard with live progress tracking and comprehensive vulnerability reporting.
 
+## Recent Changes (August 2, 2025)
+
+- **Enhanced OS Detection**: Implemented service-pattern-based OS fingerprinting that works without root privileges
+- **Improved Vulnerability Database**: Added comprehensive CVE patterns for SSH, web servers, databases, and Windows services
+- **Better Service Detection**: Enhanced nmap integration with version detection and service identification
+- **Scan Intensity Options**: Implemented variable port coverage (100-65535 ports) based on scan intensity
+- **Real-time Progress**: Fixed WebSocket communication for live scan updates with percentage completion
+- **Production Ready**: Configured TCP connect scans instead of SYN scans for non-privileged operation
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
