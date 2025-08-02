@@ -348,28 +348,47 @@ export default function ThreatDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+    <div className="min-h-screen">
       {/* Header */}
-      <header className="bg-slate-800/80 backdrop-blur-sm border-b border-slate-700/30 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+      <header className="bg-black/90 backdrop-blur-sm border-b border-green-500/30 sticky top-0 z-50 relative overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-r from-green-500/5 via-transparent to-purple-500/5"></div>
+        <div className="scanning-line absolute bottom-0 left-0 w-full h-px"></div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+          <div className="flex items-center justify-between h-20">
             <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-3">
-                <Shield className="text-blue-400 text-2xl" />
-                <h1 className="text-xl font-bold text-white">NetSecure Pro</h1>
-                <span className="text-xs bg-blue-500/20 text-blue-400 px-2 py-1 rounded-full">v3.2.1</span>
+              <div className="flex items-center space-x-4">
+                <Shield className="cyber-text text-3xl animate-pulse" />
+                <div>
+                  <h1 className="text-2xl font-bold terminal-header glitch cyber-text" data-text="VULNDETECT PRO">
+                    VULNDETECT PRO
+                  </h1>
+                  <span className="text-xs cyber-accent font-mono tracking-wider">
+                    [NEURAL SECURITY MATRIX v4.0]
+                  </span>
+                </div>
               </div>
             </div>
             <div className="flex items-center space-x-6">
-              <div className="flex items-center space-x-2">
-                <div className={`w-3 h-3 rounded-full ${connectionStatus === 'connected' ? 'bg-green-400 animate-pulse' : connectionStatus === 'connecting' ? 'bg-yellow-400 animate-pulse' : 'bg-red-400'}`}></div>
-                <span className={`text-sm ${getConnectionStatusColor()}`}>{getConnectionStatusText()}</span>
+              <div className="flex items-center space-x-3 bg-black/50 border border-green-500/30 rounded px-4 py-2">
+                <div className={`w-3 h-3 rounded-full ${
+                  connectionStatus === 'connected' ? 'status-online' : 
+                  connectionStatus === 'connecting' ? 'status-scanning' : 'status-offline'
+                }`}></div>
+                <span className={`text-sm font-mono tracking-wider ${
+                  connectionStatus === 'connected' ? 'cyber-text' : 
+                  connectionStatus === 'connecting' ? 'cyber-info' : 'cyber-danger'
+                }`}>
+                  {connectionStatus === 'connected' ? 'ONLINE' : 
+                   connectionStatus === 'connecting' ? 'SYNCING' : 'OFFLINE'}
+                </span>
               </div>
-              <div className="flex items-center space-x-2 text-sm text-gray-400">
-                <Clock className="w-4 h-4" />
-                <span>{currentTime}</span>
+              <div className="flex items-center space-x-2 bg-black/50 border border-green-500/30 rounded px-4 py-2">
+                <Clock className="w-4 h-4 cyber-text" />
+                <span className="text-sm font-mono cyber-text tracking-wider">
+                  [{currentTime}]
+                </span>
               </div>
-              <Button variant="ghost" size="sm">
+              <Button variant="ghost" size="sm" className="cyber-button">
                 <Settings className="w-4 h-4" />
               </Button>
             </div>
@@ -381,72 +400,73 @@ export default function ThreatDashboard() {
         
         {/* Dashboard Overview */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card className="card-glow bg-slate-800/60 border-slate-700/30">
+          <Card className="card-glow">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-gray-400 text-sm font-medium">Network Assets</p>
-                  <p className="text-3xl font-bold text-white mt-1">{scanResults?.totalAssets || 0}</p>
-                  <p className="text-green-400 text-sm mt-1">
+                  <p className="text-xs font-mono tracking-wider cyber-accent uppercase">[NETWORK_ASSETS]</p>
+                  <p className="text-4xl font-bold cyber-text mt-2 font-mono">{scanResults?.totalAssets || 0}</p>
+                  <p className="cyber-text text-sm mt-2 font-mono">
                     <TrendingUp className="w-4 h-4 inline mr-1" />
-                    {scanResults ? 'Scan complete' : 'Ready to scan'}
+                    {scanResults ? 'SCAN_COMPLETE' : 'READY_TO_SCAN'}
                   </p>
                 </div>
-                <div className="bg-blue-500/20 p-3 rounded-lg">
-                  <Network className="text-blue-400 text-xl" />
+                <div className="bg-green-500/10 p-4 rounded border border-green-500/30">
+                  <Network className="cyber-info text-2xl" />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="card-glow bg-slate-800/60 border-slate-700/30">
+          <Card className="card-glow">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-gray-400 text-sm font-medium">Critical Vulnerabilities</p>
-                  <p className="text-3xl font-bold text-red-400 mt-1">{scanResults?.criticalVulns || 0}</p>
-                  <p className="text-yellow-400 text-sm mt-1">
+                  <p className="text-xs font-mono tracking-wider cyber-accent uppercase">[CRITICAL_VULNS]</p>
+                  <p className="text-4xl font-bold cyber-danger mt-2 font-mono">{scanResults?.criticalVulns || 0}</p>
+                  <p className="cyber-warning text-sm mt-2 font-mono">
                     <TriangleAlert className="w-4 h-4 inline mr-1" />
-                    {(scanResults?.criticalVulns || 0) > 0 ? 'Action required' : 'No critical issues'}
+                    {(scanResults?.criticalVulns || 0) > 0 ? 'ACTION_REQUIRED' : 'SECURE_STATUS'}
                   </p>
                 </div>
-                <div className="bg-red-500/20 p-3 rounded-lg">
-                  <TriangleAlert className="text-red-400 text-xl" />
+                <div className="bg-red-500/10 p-4 rounded border border-red-500/30">
+                  <TriangleAlert className="cyber-danger text-2xl animate-pulse" />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="card-glow bg-slate-800/60 border-slate-700/30">
+          <Card className="card-glow">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-gray-400 text-sm font-medium">Risk Score</p>
-                  <p className="text-3xl font-bold text-yellow-400 mt-1">{scanResults?.riskScore || 0}</p>
-                  <p className="text-gray-400 text-sm mt-1">
-                    <span className="text-yellow-400">{(scanResults?.riskScore || 0) > 70 ? 'High Risk' : (scanResults?.riskScore || 0) > 40 ? 'Medium Risk' : 'Low Risk'}</span> environment
+                  <p className="text-xs font-mono tracking-wider cyber-accent uppercase">[RISK_SCORE]</p>
+                  <p className="text-4xl font-bold cyber-warning mt-2 font-mono">{scanResults?.riskScore || 0}</p>
+                  <p className="text-sm mt-2 font-mono">
+                    <span className="cyber-warning">{(scanResults?.riskScore || 0) > 70 ? 'HIGH_RISK' : (scanResults?.riskScore || 0) > 40 ? 'MED_RISK' : 'LOW_RISK'}</span>
+                    <span className="cyber-accent"> ENVIRONMENT</span>
                   </p>
                 </div>
-                <div className="bg-yellow-500/20 p-3 rounded-lg">
-                  <TrendingUp className="text-yellow-400 text-xl" />
+                <div className="bg-yellow-500/10 p-4 rounded border border-yellow-500/30">
+                  <TrendingUp className="cyber-warning text-2xl" />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="card-glow bg-slate-800/60 border-slate-700/30">
+          <Card className="card-glow">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-gray-400 text-sm font-medium">Last Scan</p>
-                  <p className="text-lg font-semibold text-white mt-1">{scanResults?.scanTimestamp || 'Never'}</p>
-                  <p className="text-green-400 text-sm mt-1">
+                  <p className="text-xs font-mono tracking-wider cyber-accent uppercase">[LAST_SCAN]</p>
+                  <p className="text-lg font-bold cyber-text mt-2 font-mono">{scanResults?.scanTimestamp || 'NEVER'}</p>
+                  <p className="cyber-text text-sm mt-2 font-mono">
                     <Check className="w-4 h-4 inline mr-1" />
-                    {scanResults ? 'Completed successfully' : 'Ready to start'}
+                    {scanResults ? 'COMPLETED' : 'STANDBY'}
                   </p>
                 </div>
-                <div className="bg-green-500/20 p-3 rounded-lg">
-                  <Clock className="text-green-400 text-xl" />
+                <div className="bg-green-500/10 p-4 rounded border border-green-500/30">
+                  <Clock className="cyber-text text-2xl" />
                 </div>
               </div>
             </CardContent>
@@ -454,24 +474,26 @@ export default function ThreatDashboard() {
         </div>
 
         {/* Scan Configuration */}
-        <Card className="card-glow bg-slate-800/60 border-slate-700/30 mb-8">
+        <Card className="card-glow mb-8">
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="text-xl font-bold text-white">Scan Configuration</CardTitle>
-                <p className="text-gray-400 text-sm mt-1">Configure and initiate network vulnerability assessment</p>
+                <CardTitle className="text-xl font-bold terminal-header cyber-text">[SCAN_CONFIGURATION]</CardTitle>
+                <p className="cyber-accent text-sm mt-1 font-mono tracking-wide">
+                  CONFIGURE NETWORK VULNERABILITY ASSESSMENT PARAMETERS
+                </p>
               </div>
-              <div className="flex items-center space-x-2">
-                <span className="text-sm text-gray-400">Auto-detect network:</span>
+              <div className="flex items-center space-x-3">
+                <span className="text-sm cyber-accent font-mono">AUTO_DETECT:</span>
                 <Button 
                   variant="outline" 
                   size="sm" 
                   onClick={handleAutoDetect}
                   disabled={autoDetecting || connectionStatus !== 'connected'}
-                  className="bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 border-blue-500/30"
+                  className="cyber-button"
                 >
                   {autoDetecting ? <LoaderPinwheel className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
-                  {autoDetecting ? 'Detecting...' : 'Detect'}
+                  {autoDetecting ? 'SCANNING...' : 'DETECT'}
                 </Button>
               </div>
             </div>
@@ -479,51 +501,51 @@ export default function ThreatDashboard() {
           <CardContent>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
               <div>
-                <Label className="text-gray-300 mb-2 flex items-center">
+                <Label className="cyber-accent mb-2 flex items-center font-mono text-sm tracking-wider">
                   <Network className="w-4 h-4 mr-2" />
-                  Target Network Range
+                  [TARGET_NETWORK_RANGE]
                 </Label>
                 <Input
                   type="text"
                   value={scanConfig.networkRange}
                   onChange={(e) => setScanConfig(prev => ({ ...prev, networkRange: e.target.value }))}
                   placeholder="192.168.1.0/24"
-                  className="bg-slate-900 border-slate-600/50 text-white placeholder-gray-500 font-mono"
+                  className="cyber-input font-mono"
                 />
-                <p className="text-xs text-gray-500 mt-1">Supports CIDR notation and IP ranges</p>
+                <p className="text-xs cyber-accent mt-1 font-mono">SUPPORTS CIDR NOTATION AND IP RANGES</p>
               </div>
 
               <div>
-                <Label className="text-gray-300 mb-2 flex items-center">
+                <Label className="cyber-accent mb-2 flex items-center font-mono text-sm tracking-wider">
                   <Shield className="w-4 h-4 mr-2" />
-                  Scan Authentication
+                  [SCAN_AUTHENTICATION]
                 </Label>
                 <Select value={scanConfig.scanType} onValueChange={(value: any) => setScanConfig(prev => ({ ...prev, scanType: value }))}>
-                  <SelectTrigger className="bg-slate-900 border-slate-600/50 text-white">
+                  <SelectTrigger className="cyber-input font-mono">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="unauthenticated">Unauthenticated (Safe)</SelectItem>
-                    <SelectItem value="authenticated">Authenticated (Deep Scan)</SelectItem>
-                    <SelectItem value="passive">Passive Monitoring</SelectItem>
+                  <SelectContent className="bg-black border-green-500/30">
+                    <SelectItem value="unauthenticated" className="cyber-text font-mono">UNAUTHENTICATED (SAFE)</SelectItem>
+                    <SelectItem value="authenticated" className="cyber-text font-mono">AUTHENTICATED (DEEP_SCAN)</SelectItem>
+                    <SelectItem value="passive" className="cyber-text font-mono">PASSIVE_MONITORING</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div>
-                <Label className="text-gray-300 mb-2 flex items-center">
+                <Label className="cyber-accent mb-2 flex items-center font-mono text-sm tracking-wider">
                   <Activity className="w-4 h-4 mr-2" />
-                  Scan Intensity
+                  [SCAN_INTENSITY]
                 </Label>
                 <Select value={scanConfig.scanIntensity} onValueChange={(value: any) => setScanConfig(prev => ({ ...prev, scanIntensity: value }))}>
-                  <SelectTrigger className="bg-slate-900 border-slate-600/50 text-white">
+                  <SelectTrigger className="cyber-input font-mono">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="stealth">Stealth (T2 - IDS Evasion)</SelectItem>
-                    <SelectItem value="normal">Normal (T3 - Balanced)</SelectItem>
-                    <SelectItem value="aggressive">Aggressive (T4 - Fast)</SelectItem>
-                    <SelectItem value="insane">Insane (T5 - Fastest)</SelectItem>
+                  <SelectContent className="bg-black border-green-500/30">
+                    <SelectItem value="stealth" className="cyber-text font-mono">STEALTH (T2 - IDS_EVASION)</SelectItem>
+                    <SelectItem value="normal" className="cyber-text font-mono">NORMAL (T3 - BALANCED)</SelectItem>
+                    <SelectItem value="aggressive" className="cyber-text font-mono">AGGRESSIVE (T4 - FAST)</SelectItem>
+                    <SelectItem value="insane" className="cyber-text font-mono">INSANE (T5 - FASTEST)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -532,18 +554,23 @@ export default function ThreatDashboard() {
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center space-y-4 lg:space-y-0">
               <div className="flex flex-wrap items-center gap-4">
                 <div className="space-y-3">
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center space-x-3">
                     <Checkbox 
                       id="continuous-monitoring" 
                       checked={scanConfig.continuousMonitoring}
                       onCheckedChange={(checked) => setScanConfig(prev => ({ ...prev, continuousMonitoring: !!checked }))}
+                      className="border-green-500/50 data-[state=checked]:bg-green-500/20"
                     />
-                    <Label htmlFor="continuous-monitoring" className="text-sm text-gray-300">Enable Continuous Monitoring</Label>
+                    <Label htmlFor="continuous-monitoring" className="text-sm cyber-accent font-mono tracking-wider">
+                      [ENABLE_CONTINUOUS_MONITORING]
+                    </Label>
                   </div>
                   
                   {scanConfig.continuousMonitoring && (
                     <div className="ml-6 space-y-2">
-                      <Label className="text-xs text-gray-400">Monitoring Interval: {scanConfig.monitoringInterval} minutes</Label>
+                      <Label className="text-xs cyber-accent font-mono">
+                        MONITORING_INTERVAL: {scanConfig.monitoringInterval} MINUTES
+                      </Label>
                       <input
                         type="range"
                         min="5"
@@ -551,62 +578,71 @@ export default function ThreatDashboard() {
                         step="5"
                         value={scanConfig.monitoringInterval}
                         onChange={(e) => setScanConfig(prev => ({ ...prev, monitoringInterval: parseInt(e.target.value) }))}
-                        className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer slider"
+                        className="w-full h-2 bg-black/50 border border-green-500/30 rounded-lg appearance-none cursor-pointer slider"
+                        style={{
+                          background: `linear-gradient(to right, var(--cyber-green) 0%, var(--cyber-green) ${((scanConfig.monitoringInterval - 5) / (240 - 5)) * 100}%, rgba(0,255,65,0.1) ${((scanConfig.monitoringInterval - 5) / (240 - 5)) * 100}%, rgba(0,255,65,0.1) 100%)`
+                        }}
                       />
-                      <div className="flex justify-between text-xs text-gray-500">
-                        <span>5 min</span>
-                        <span>1 hour</span>
-                        <span>4 hours</span>
+                      <div className="flex justify-between text-xs cyber-accent font-mono">
+                        <span>5_MIN</span>
+                        <span>1_HOUR</span>
+                        <span>4_HOURS</span>
                       </div>
                     </div>
                   )}
                 </div>
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center space-x-3">
                   <Checkbox 
                     id="version-detection" 
                     checked={scanConfig.versionDetection}
                     onCheckedChange={(checked) => setScanConfig(prev => ({ ...prev, versionDetection: !!checked }))}
+                    className="border-green-500/50 data-[state=checked]:bg-green-500/20"
                   />
-                  <Label htmlFor="version-detection" className="text-sm text-gray-300">Service Version Detection</Label>
+                  <Label htmlFor="version-detection" className="text-sm cyber-accent font-mono tracking-wider">
+                    [SERVICE_VERSION_DETECTION]
+                  </Label>
                 </div>
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center space-x-3">
                   <Checkbox 
                     id="os-detection" 
                     checked={scanConfig.osDetection}
                     onCheckedChange={(checked) => setScanConfig(prev => ({ ...prev, osDetection: !!checked }))}
+                    className="border-green-500/50 data-[state=checked]:bg-green-500/20"
                   />
-                  <Label htmlFor="os-detection" className="text-sm text-gray-300">OS Fingerprinting</Label>
+                  <Label htmlFor="os-detection" className="text-sm cyber-accent font-mono tracking-wider">
+                    [OS_FINGERPRINTING]
+                  </Label>
                 </div>
               </div>
               
               <div className="flex space-x-3">
-                <Button variant="outline" className="bg-slate-700/50 hover:bg-slate-700/70 text-gray-300 border-slate-600">
+                <Button variant="outline" className="cyber-button font-mono tracking-wider">
                   <FileText className="w-4 h-4 mr-2" />
-                  Save Config
+                  SAVE_CONFIG
                 </Button>
                 {isScanning ? (
-                  <Button onClick={handleStopScan} variant="destructive">
+                  <Button onClick={handleStopScan} className="border-red-500/50 cyber-danger hover:bg-red-500/20 font-mono tracking-wider">
                     <Pause className="w-4 h-4 mr-2" />
-                    Pause Scan
+                    ABORT_SCAN
                   </Button>
                 ) : (
                   <Button 
                     onClick={handleStartScan} 
                     disabled={connectionStatus !== 'connected'}
-                    className="bg-gradient-to-r from-blue-600 to-green-600 hover:from-blue-700 hover:to-green-700 text-white"
+                    className="cyber-button px-8 py-3 font-bold font-mono tracking-wider"
                   >
                     <Play className="w-4 h-4 mr-2" />
-                    Start Scan
+                    INITIATE_SCAN
                   </Button>
                 )}
                 {monitoringActive && (
                   <Button 
                     onClick={handleStopMonitoring}
                     variant="outline"
-                    className="border-orange-500/50 text-orange-400 hover:bg-orange-500/20 hover:text-orange-300"
+                    className="border-red-500/50 cyber-danger hover:bg-red-500/20 font-mono tracking-wider"
                   >
                     <Pause className="w-4 h-4 mr-2" />
-                    Stop Monitoring
+                    TERMINATE_MONITORING
                   </Button>
                 )}
               </div>
