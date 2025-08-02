@@ -328,7 +328,7 @@ export default function ThreatDashboard() {
                   <p className="text-3xl font-bold text-red-400 mt-1">{scanResults?.criticalVulns || 0}</p>
                   <p className="text-yellow-400 text-sm mt-1">
                     <TriangleAlert className="w-4 h-4 inline mr-1" />
-                    {scanResults?.criticalVulns > 0 ? 'Action required' : 'No critical issues'}
+                    {(scanResults?.criticalVulns || 0) > 0 ? 'Action required' : 'No critical issues'}
                   </p>
                 </div>
                 <div className="bg-red-500/20 p-3 rounded-lg">
@@ -345,7 +345,7 @@ export default function ThreatDashboard() {
                   <p className="text-gray-400 text-sm font-medium">Risk Score</p>
                   <p className="text-3xl font-bold text-yellow-400 mt-1">{scanResults?.riskScore || 0}</p>
                   <p className="text-gray-400 text-sm mt-1">
-                    <span className="text-yellow-400">{scanResults?.riskScore > 70 ? 'High Risk' : scanResults?.riskScore > 40 ? 'Medium Risk' : 'Low Risk'}</span> environment
+                    <span className="text-yellow-400">{(scanResults?.riskScore || 0) > 70 ? 'High Risk' : (scanResults?.riskScore || 0) > 40 ? 'Medium Risk' : 'Low Risk'}</span> environment
                   </p>
                 </div>
                 <div className="bg-yellow-500/20 p-3 rounded-lg">

@@ -110,44 +110,57 @@ class NetworkScanner:
     def scan_host_ports(self, host: str, scan_intensity: str) -> Dict[str, Any]:
         """Scan ports on a specific host"""
         try:
-            # Determine scan arguments based on intensity
+            # Create a new nmap instance for each host scan
+            nm = nmap.PortScanner()
+            
+            # Determine scan arguments based on intensity (using TCP connect scan for non-root)
             scan_args = {
-                'stealth': '-sS -T2',
-                'normal': '-sS -T3', 
-                'aggressive': '-sS -sV -O -T4',
-                'insane': '-sS -sV -O -T5'
-            }.get(scan_intensity, '-sS -T3')
+                'stealth': '-sT -T2',
+                'normal': '-sT -T3', 
+                'aggressive': '-sT -sV -T4',
+                'insane': '-sT -sV -T5'
+            }.get(scan_intensity, '-sT -T3')
             
             # Add version detection for better vulnerability matching
             if scan_intensity in ['aggressive', 'insane']:
-                scan_args += ' -sV -O'
+                scan_args += ' -sV'
             
             # Scan common ports first, then top 1000
             port_args = '--top-ports 1000'
             
-            scan_result = self.nm.scan(host, arguments=f'{scan_args} {port_args}')
+            scan_result = nm.scan(host, arguments=f'{scan_args} {port_args}')
+            
+            if host not in nm.all_hosts():
+                return {
+                    'host': host,
+                    'mac': 'Unknown',
+                    'state': 'down',
+                    'osMatches': [],
+                    'tcpPorts': [],
+                    'riskScore': 0
+                }
             
             host_data = {
                 'host': host,
-                'mac': self.nm[host]['addresses'].get('mac', 'Unknown'),
-                'state': self.nm[host].state(),
+                'mac': nm[host]['addresses'].get('mac', 'Unknown'),
+                'state': nm[host].state(),
                 'osMatches': [],
                 'tcpPorts': [],
                 'riskScore': 0
             }
             
             # Extract OS information
-            if 'osmatch' in self.nm[host]:
-                for os_match in self.nm[host]['osmatch']:
+            if 'osmatch' in nm[host]:
+                for os_match in nm[host]['osmatch']:
                     host_data['osMatches'].append({
                         'name': os_match['name'],
                         'accuracy': int(os_match['accuracy'])
                     })
             
             # Extract port information
-            if 'tcp' in self.nm[host]:
-                for port in self.nm[host]['tcp']:
-                    port_info = self.nm[host]['tcp'][port]
+            if 'tcp' in nm[host]:
+                for port in nm[host]['tcp']:
+                    port_info = nm[host]['tcp'][port]
                     port_data = {
                         'port': port,
                         'state': port_info['state'],
@@ -173,7 +186,14 @@ class NetworkScanner:
             
         except Exception as e:
             print(f"Error scanning host {host}: {str(e)}", file=sys.stderr)
-            return None
+            return {
+                'host': host,
+                'mac': 'Unknown',
+                'state': 'error',
+                'osMatches': [],
+                'tcpPorts': [],
+                'riskScore': 0
+            }
     
     def lookup_vulnerabilities(self, product: str, version: str) -> List[Dict[str, Any]]:
         """Look up vulnerabilities for a specific product/version"""

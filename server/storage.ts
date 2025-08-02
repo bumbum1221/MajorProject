@@ -1,37 +1,29 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { type ScanResult, type ScanProgress } from "@shared/schema";
 
-// modify the interface with any CRUD methods
-// you might need
-
+// Storage interface for network vulnerability scanner
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  storeScanResult(result: ScanResult): Promise<void>;
+  getLatestScanResult(): Promise<ScanResult | null>;
+  getScanHistory(): Promise<ScanResult[]>;
 }
 
 export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+  private scanResults: ScanResult[] = [];
 
-  constructor() {
-    this.users = new Map();
+  async storeScanResult(result: ScanResult): Promise<void> {
+    this.scanResults.push(result);
+    // Keep only the last 10 scan results
+    if (this.scanResults.length > 10) {
+      this.scanResults = this.scanResults.slice(-10);
+    }
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getLatestScanResult(): Promise<ScanResult | null> {
+    return this.scanResults.length > 0 ? this.scanResults[this.scanResults.length - 1] : null;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async getScanHistory(): Promise<ScanResult[]> {
+    return [...this.scanResults];
   }
 }
 
