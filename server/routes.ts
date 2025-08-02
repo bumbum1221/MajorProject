@@ -11,8 +11,18 @@ interface ScanConfig {
   scanType: string;
   scanIntensity: string;
   continuousMonitoring: boolean;
+  monitoringInterval: number;
   versionDetection: boolean;
   osDetection: boolean;
+}
+
+interface MonitoringSession {
+  config: ScanConfig;
+  intervalId: NodeJS.Timeout | null;
+  lastScanResult: any;
+  scanCount: number;
+  alertCount: number;
+  startTime: Date;
 }
 
 interface WebSocketMessage {
@@ -28,6 +38,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   let scanProcess: ChildProcess | null = null;
   let activeScanClients: Set<WebSocket> = new Set();
+  let monitoringSession: MonitoringSession | null = null;
 
   // Auto-detect local network range
   function detectNetworkRange(): string {
@@ -70,7 +81,158 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   }
 
-  function startNetworkScan(config: ScanConfig) {
+  function compareResults(previous: any, current: any): any {
+    if (!previous) return null;
+    
+    const changes = {
+      newDevices: [] as any[],
+      removedDevices: [] as string[],
+      changedDevices: [] as any[],
+      newVulnerabilities: [] as any[]
+    };
+    
+    const prevDevices = new Map(previous.devices?.map((d: any) => [d.host, d]) || []);
+    const currentDevices = new Map(current.devices?.map((d: any) => [d.host, d]) || []);
+    
+    // Find new devices
+    currentDevices.forEach((device: any, host: string) => {
+      if (!prevDevices.has(host)) {
+        changes.newDevices.push(device);
+      }
+    });
+    
+    // Find removed devices
+    prevDevices.forEach((device: any, host: string) => {
+      if (!currentDevices.has(host)) {
+        changes.removedDevices.push(host);
+      }
+    });
+    
+    // Find changed devices and new vulnerabilities
+    currentDevices.forEach((currentDevice: any, host: string) => {
+      const prevDevice = prevDevices.get(host);
+      if (prevDevice) {
+        const deviceChanges: string[] = [];
+        
+        // Check for new ports
+        const prevPorts = new Set((prevDevice as any)?.tcpPorts?.map((p: any) => p.port) || []);
+        const currentPorts = (currentDevice as any)?.tcpPorts || [];
+        
+        for (const port of currentPorts) {
+          if (!prevPorts.has(port.port)) {
+            deviceChanges.push(`New port opened: ${port.port} (${port.name})`);
+          }
+          
+          // Check for new vulnerabilities on this port
+          for (const vuln of port.cves || []) {
+            const prevPortData = (prevDevice as any)?.tcpPorts?.find((p: any) => p.port === port.port);
+            const hadVuln = prevPortData?.cves?.some((v: any) => v.id === vuln.id);
+            
+            if (!hadVuln) {
+              changes.newVulnerabilities.push({
+                host,
+                port: port.port,
+                vulnerability: vuln
+              });
+              deviceChanges.push(`New ${vuln.severity} vulnerability: ${vuln.id}`);
+            }
+          }
+        }
+        
+        if (deviceChanges.length > 0) {
+          changes.changedDevices.push({ host, changes: deviceChanges });
+        }
+      }
+    });
+    
+    return changes;
+  }
+
+  function generateAlert(changes: any) {
+    const alerts: string[] = [];
+    
+    if (changes.newDevices.length > 0) {
+      alerts.push(`🔍 ${changes.newDevices.length} new device(s) detected`);
+    }
+    
+    if (changes.removedDevices.length > 0) {
+      alerts.push(`📤 ${changes.removedDevices.length} device(s) went offline`);
+    }
+    
+    if (changes.newVulnerabilities.length > 0) {
+      const critical = changes.newVulnerabilities.filter((v: any) => v.vulnerability.severity === 'CRITICAL').length;
+      const high = changes.newVulnerabilities.filter((v: any) => v.vulnerability.severity === 'HIGH').length;
+      
+      if (critical > 0) {
+        alerts.push(`🚨 ${critical} CRITICAL vulnerabilities discovered`);
+      }
+      if (high > 0) {
+        alerts.push(`⚠️ ${high} HIGH severity vulnerabilities found`);
+      }
+    }
+    
+    return alerts;
+  }
+
+  function startContinuousMonitoring(config: ScanConfig) {
+    console.log(`Starting continuous monitoring with ${config.monitoringInterval} minute intervals`);
+    
+    monitoringSession = {
+      config,
+      intervalId: null,
+      lastScanResult: null,
+      scanCount: 0,
+      alertCount: 0,
+      startTime: new Date()
+    };
+
+    // Schedule periodic scans
+    monitoringSession.intervalId = setInterval(() => {
+      console.log('Running scheduled monitoring scan...');
+      broadcastToClients({
+        type: 'monitoring_scan',
+        payload: {
+          message: 'Running scheduled monitoring scan...',
+          scanNumber: monitoringSession!.scanCount + 1
+        }
+      });
+      startNetworkScan(config, true);
+    }, config.monitoringInterval * 60 * 1000); // Convert minutes to milliseconds
+
+    // Broadcast monitoring status
+    broadcastToClients({
+      type: 'monitoring_started',
+      payload: {
+        intervalMinutes: config.monitoringInterval,
+        nextScanTime: new Date(Date.now() + config.monitoringInterval * 60 * 1000).toISOString()
+      }
+    });
+  }
+
+  function stopContinuousMonitoring(reason = 'Manually stopped') {
+    if (monitoringSession && monitoringSession.intervalId) {
+      clearInterval(monitoringSession.intervalId);
+      
+      const session = monitoringSession;
+      monitoringSession = null;
+      
+      broadcastToClients({
+        type: 'monitoring_stopped',
+        payload: {
+          reason,
+          totalScans: session.scanCount,
+          alertsGenerated: session.alertCount,
+          duration: Date.now() - session.startTime.getTime()
+        }
+      });
+      
+      console.log(`Continuous monitoring stopped: ${reason}`);
+      return true;
+    }
+    return false;
+  }
+
+  function startNetworkScan(config: ScanConfig, isMonitoringScan = false) {
     if (scanProcess) {
       console.log('Scan already in progress, terminating previous scan');
       scanProcess.kill();
@@ -98,6 +260,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lines.forEach((line: string) => {
           try {
             const message = JSON.parse(line);
+            
+            // Handle scan completion for monitoring
+            if (message.type === 'scan_complete' && isMonitoringScan && monitoringSession) {
+              const scanResult = message.payload;
+              const changes = compareResults(monitoringSession.lastScanResult, scanResult);
+              
+              if (changes && (changes.newDevices.length > 0 || changes.removedDevices.length > 0 || changes.newVulnerabilities.length > 0)) {
+                const alerts = generateAlert(changes);
+                monitoringSession.alertCount += alerts.length;
+                
+                // Add changes to scan result
+                scanResult.changes = changes;
+                
+                // Broadcast alerts
+                broadcastToClients({
+                  type: 'monitoring_alert',
+                  payload: {
+                    alerts,
+                    changes,
+                    timestamp: new Date().toISOString()
+                  }
+                });
+              }
+              
+              monitoringSession.lastScanResult = scanResult;
+              monitoringSession.scanCount++;
+            }
+            
             broadcastToClients(message);
           } catch (e) {
             console.log('Scanner output:', line);
@@ -155,7 +345,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }));
               return;
             }
+            // Stop any existing monitoring session
+            if (monitoringSession && monitoringSession.intervalId) {
+              clearInterval(monitoringSession.intervalId);
+              monitoringSession = null;
+              broadcastToClients({
+                type: 'monitoring_stopped',
+                payload: { reason: 'New scan started' }
+              });
+            }
+            
             startNetworkScan(config);
+            
+            // Start continuous monitoring if enabled
+            if (config.continuousMonitoring) {
+              startContinuousMonitoring(config);
+            }
             break;
             
           case 'stop_scan':
@@ -173,6 +378,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   vulnsFound: 0
                 }
               });
+            }
+            break;
+
+          case 'stop_monitoring':
+            stopContinuousMonitoring('Stopped by user');
+            break;
+
+          case 'get_monitoring_status':
+            if (monitoringSession) {
+              const nextScanTime = monitoringSession.intervalId ? 
+                new Date(Date.now() + monitoringSession.config.monitoringInterval * 60 * 1000).toISOString() : 
+                undefined;
+              
+              ws.send(JSON.stringify({
+                type: 'monitoring_status',
+                payload: {
+                  isActive: !!monitoringSession.intervalId,
+                  intervalMinutes: monitoringSession.config.monitoringInterval,
+                  nextScanTime,
+                  lastScanTime: monitoringSession.lastScanResult?.scanTimestamp,
+                  totalScans: monitoringSession.scanCount,
+                  alertsGenerated: monitoringSession.alertCount
+                }
+              }));
+            } else {
+              ws.send(JSON.stringify({
+                type: 'monitoring_status',
+                payload: {
+                  isActive: false
+                }
+              }));
             }
             break;
             

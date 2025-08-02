@@ -5,6 +5,7 @@ export const scanConfigSchema = z.object({
   scanType: z.enum(["unauthenticated", "authenticated", "passive"]),
   scanIntensity: z.enum(["stealth", "normal", "aggressive", "insane"]),
   continuousMonitoring: z.boolean().default(false),
+  monitoringInterval: z.number().min(5).max(1440).default(60), // minutes, 5 min to 24 hours
   versionDetection: z.boolean().default(true),
   osDetection: z.boolean().default(true),
 });
@@ -53,6 +54,29 @@ export const scanResultSchema = z.object({
   criticalVulns: z.number(),
   riskScore: z.number(),
   scanTimestamp: z.string(),
+  scanId: z.string().optional(),
+  changes: z.object({
+    newDevices: z.array(deviceSchema).default([]),
+    removedDevices: z.array(z.string()).default([]), // host IPs
+    changedDevices: z.array(z.object({
+      host: z.string(),
+      changes: z.array(z.string())
+    })).default([]),
+    newVulnerabilities: z.array(z.object({
+      host: z.string(),
+      port: z.number(),
+      vulnerability: vulnerabilitySchema
+    })).default([])
+  }).optional()
+});
+
+export const monitoringStatusSchema = z.object({
+  isActive: z.boolean(),
+  nextScanTime: z.string().optional(),
+  intervalMinutes: z.number().optional(),
+  lastScanTime: z.string().optional(),
+  totalScans: z.number().default(0),
+  alertsGenerated: z.number().default(0)
 });
 
 export type ScanConfig = z.infer<typeof scanConfigSchema>;
@@ -61,3 +85,4 @@ export type Port = z.infer<typeof portSchema>;
 export type Device = z.infer<typeof deviceSchema>;
 export type ScanProgress = z.infer<typeof scanProgressSchema>;
 export type ScanResult = z.infer<typeof scanResultSchema>;
+export type MonitoringStatus = z.infer<typeof monitoringStatusSchema>;

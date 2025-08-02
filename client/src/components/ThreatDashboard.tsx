@@ -40,6 +40,7 @@ export default function ThreatDashboard() {
     scanType: "unauthenticated",
     scanIntensity: "normal",
     continuousMonitoring: false,
+    monitoringInterval: 60,
     versionDetection: true,
     osDetection: true,
   });
@@ -59,6 +60,16 @@ export default function ThreatDashboard() {
   const [scanResults, setScanResults] = useState<ScanResult | null>(null);
   const [showResults, setShowResults] = useState(false);
   const [autoDetecting, setAutoDetecting] = useState(false);
+  
+  // Monitoring state
+  const [monitoringActive, setMonitoringActive] = useState(false);
+  const [monitoringStats, setMonitoringStats] = useState({
+    nextScanTime: null as string | null,
+    totalScans: 0,
+    alertsGenerated: 0,
+    lastScanTime: null as string | null,
+  });
+  const [monitoringAlerts, setMonitoringAlerts] = useState<any[]>([]);
 
   // Update clock every second
   useEffect(() => {
@@ -150,6 +161,61 @@ export default function ThreatDashboard() {
           description: `Found network: ${data.payload.network}`,
         });
         break;
+      case 'monitoring_started':
+        setMonitoringActive(true);
+        setMonitoringStats(prev => ({
+          ...prev,
+          nextScanTime: data.payload.nextScanTime,
+        }));
+        toast({
+          title: "Continuous Monitoring Started",
+          description: `Scanning every ${data.payload.intervalMinutes} minutes`,
+        });
+        break;
+      case 'monitoring_stopped':
+        setMonitoringActive(false);
+        setMonitoringStats(prev => ({
+          ...prev,
+          nextScanTime: null,
+          totalScans: data.payload.totalScans || prev.totalScans,
+          alertsGenerated: data.payload.alertsGenerated || prev.alertsGenerated,
+        }));
+        toast({
+          title: "Monitoring Stopped",
+          description: data.payload.reason,
+        });
+        break;
+      case 'monitoring_scan':
+        toast({
+          title: "Scheduled Scan",
+          description: `Scan #${data.payload.scanNumber} running`,
+        });
+        break;
+      case 'monitoring_alert':
+        const alerts = data.payload.alerts;
+        setMonitoringAlerts(prev => [...prev, data.payload]);
+        setMonitoringStats(prev => ({
+          ...prev,
+          alertsGenerated: prev.alertsGenerated + alerts.length
+        }));
+        
+        alerts.forEach((alert: string) => {
+          toast({
+            title: "Security Alert",
+            description: alert,
+            variant: alert.includes('CRITICAL') ? "destructive" : "default",
+          });
+        });
+        break;
+      case 'monitoring_status':
+        setMonitoringActive(data.payload.isActive);
+        setMonitoringStats({
+          nextScanTime: data.payload.nextScanTime || null,
+          totalScans: data.payload.totalScans || 0,
+          alertsGenerated: data.payload.alertsGenerated || 0,
+          lastScanTime: data.payload.lastScanTime || null,
+        });
+        break;
     }
   }, [toast]);
 
@@ -195,6 +261,19 @@ export default function ThreatDashboard() {
     }
     setIsScanning(false);
   };
+
+  const handleStopMonitoring = () => {
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'stop_monitoring' }));
+    }
+  };
+
+  // Request monitoring status on connection
+  useEffect(() => {
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'get_monitoring_status' }));
+    }
+  }, [socket]);
 
   const handleAutoDetect = () => {
     if (!socket || socket.readyState !== WebSocket.OPEN) {
@@ -452,13 +531,35 @@ export default function ThreatDashboard() {
 
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center space-y-4 lg:space-y-0">
               <div className="flex flex-wrap items-center gap-4">
-                <div className="flex items-center space-x-2">
-                  <Checkbox 
-                    id="continuous-monitoring" 
-                    checked={scanConfig.continuousMonitoring}
-                    onCheckedChange={(checked) => setScanConfig(prev => ({ ...prev, continuousMonitoring: !!checked }))}
-                  />
-                  <Label htmlFor="continuous-monitoring" className="text-sm text-gray-300">Enable Continuous Monitoring</Label>
+                <div className="space-y-3">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox 
+                      id="continuous-monitoring" 
+                      checked={scanConfig.continuousMonitoring}
+                      onCheckedChange={(checked) => setScanConfig(prev => ({ ...prev, continuousMonitoring: !!checked }))}
+                    />
+                    <Label htmlFor="continuous-monitoring" className="text-sm text-gray-300">Enable Continuous Monitoring</Label>
+                  </div>
+                  
+                  {scanConfig.continuousMonitoring && (
+                    <div className="ml-6 space-y-2">
+                      <Label className="text-xs text-gray-400">Monitoring Interval: {scanConfig.monitoringInterval} minutes</Label>
+                      <input
+                        type="range"
+                        min="5"
+                        max="240"
+                        step="5"
+                        value={scanConfig.monitoringInterval}
+                        onChange={(e) => setScanConfig(prev => ({ ...prev, monitoringInterval: parseInt(e.target.value) }))}
+                        className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer slider"
+                      />
+                      <div className="flex justify-between text-xs text-gray-500">
+                        <span>5 min</span>
+                        <span>1 hour</span>
+                        <span>4 hours</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center space-x-2">
                   <Checkbox 
@@ -498,10 +599,97 @@ export default function ThreatDashboard() {
                     Start Scan
                   </Button>
                 )}
+                {monitoringActive && (
+                  <Button 
+                    onClick={handleStopMonitoring}
+                    variant="outline"
+                    className="border-orange-500/50 text-orange-400 hover:bg-orange-500/20 hover:text-orange-300"
+                  >
+                    <Pause className="w-4 h-4 mr-2" />
+                    Stop Monitoring
+                  </Button>
+                )}
               </div>
             </div>
           </CardContent>
         </Card>
+
+        {/* Active Monitoring Status */}
+        {monitoringActive && (
+          <Card className="card-glow bg-gradient-to-r from-orange-900/20 to-red-900/20 border-orange-500/30 mb-8">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 bg-orange-400 rounded-full animate-pulse"></div>
+                  <CardTitle className="text-lg font-semibold text-orange-300">Continuous Monitoring Active</CardTitle>
+                </div>
+                <Button 
+                  onClick={handleStopMonitoring}
+                  variant="outline"
+                  size="sm"
+                  className="border-orange-500/50 text-orange-400 hover:bg-orange-500/20"
+                >
+                  <Pause className="w-4 h-4 mr-1" />
+                  Stop
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-orange-400">{scanConfig.monitoringInterval}m</p>
+                  <p className="text-xs text-gray-400">Scan Interval</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-blue-400">{monitoringStats.totalScans}</p>
+                  <p className="text-xs text-gray-400">Total Scans</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-red-400">{monitoringStats.alertsGenerated}</p>
+                  <p className="text-xs text-gray-400">Alerts Generated</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-lg font-bold text-green-400">
+                    {monitoringStats.nextScanTime ? 
+                      new Date(monitoringStats.nextScanTime).toLocaleTimeString() : 
+                      'Pending'}
+                  </p>
+                  <p className="text-xs text-gray-400">Next Scan</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Monitoring Alerts */}
+        {monitoringAlerts.length > 0 && (
+          <Card className="card-glow bg-slate-800/60 border-slate-700/30 mb-8">
+            <CardHeader>
+              <CardTitle className="text-lg font-semibold text-white flex items-center">
+                <TriangleAlert className="w-5 h-5 mr-2 text-yellow-400" />
+                Recent Security Alerts ({monitoringAlerts.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {monitoringAlerts.slice(-5).reverse().map((alert, index) => (
+                  <div key={index} className="bg-slate-900/50 rounded-lg p-3 border-l-4 border-yellow-500">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        {alert.alerts.map((msg: string, i: number) => (
+                          <p key={i} className="text-sm text-gray-300">{msg}</p>
+                        ))}
+                      </div>
+                      <span className="text-xs text-gray-500">
+                        {new Date(alert.timestamp).toLocaleTimeString()}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Scan Progress */}
         {isScanning && (
