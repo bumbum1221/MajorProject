@@ -8,6 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { 
   Shield, 
   Network, 
@@ -24,7 +27,22 @@ import {
   LoaderPinwheel,
   Info,
   FileText,
-  Activity
+  Activity,
+  Eye,
+  AlertCircle,
+  Monitor,
+  Server,
+  Router,
+  Smartphone,
+  Laptop,
+  Globe,
+  Users,
+  HardDrive,
+  Wifi,
+  Shield as SecurityIcon,
+  Bug,
+  ExternalLink,
+  Zap
 } from "lucide-react";
 import type { ScanConfig, ScanProgress, Device, ScanResult } from "@shared/schema";
 
@@ -347,8 +365,157 @@ export default function ThreatDashboard() {
     document.body.removeChild(link);
   };
 
+  // Helper function to get device icon based on OS or services
+  const getDeviceIcon = (device: Device) => {
+    const osName = device.osMatches.length > 0 ? device.osMatches[0].name.toLowerCase() : '';
+    const services = device.tcpPorts.map(p => p.name.toLowerCase());
+    
+    if (osName.includes('windows')) return Monitor;
+    if (osName.includes('linux') || osName.includes('ubuntu')) return Server;
+    if (osName.includes('android') || osName.includes('ios')) return Smartphone;
+    if (osName.includes('mac')) return Laptop;
+    if (services.includes('http') || services.includes('https')) return Globe;
+    if (services.includes('ssh') || services.includes('ftp')) return Server;
+    if (services.includes('router') || services.includes('gateway')) return Router;
+    return Network;
+  };
+
+  // Interactive Network Topology Component
+  const NetworkTopology = ({ devices }: { devices: Device[] }) => {
+    const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
+    
+    // Create a simple network topology layout
+    const topologyNodes = devices.map((device, index) => {
+      const angle = (index / devices.length) * 2 * Math.PI;
+      const radius = 120;
+      const x = 250 + radius * Math.cos(angle);
+      const y = 200 + radius * Math.sin(angle);
+      
+      return { device, x, y, angle };
+    });
+
+    return (
+      <div className="relative w-full h-96 bg-slate-900/30 rounded-lg border border-slate-700/30 overflow-hidden">
+        {/* Central Network Hub */}
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
+          <div className="w-16 h-16 bg-green-500/20 border-2 border-green-500 rounded-full flex items-center justify-center animate-pulse">
+            <Router className="w-8 h-8 text-green-400" />
+          </div>
+          <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-32 h-32 border border-green-500/30 rounded-full animate-ping"></div>
+        </div>
+
+        {/* Device Nodes */}
+        {topologyNodes.map((node, index) => {
+          const DeviceIcon = getDeviceIcon(node.device);
+          return (
+            <div key={index}>
+              {/* Connection Line */}
+              <svg className="absolute inset-0 w-full h-full pointer-events-none">
+                <line
+                  x1="50%"
+                  y1="50%"
+                  x2={node.x}
+                  y2={node.y}
+                  stroke="rgba(0, 255, 65, 0.3)"
+                  strokeWidth="2"
+                  strokeDasharray="5,5"
+                  className="animate-pulse"
+                />
+              </svg>
+              
+              {/* Device Node */}
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div
+                      className={`absolute w-12 h-12 transform -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-all duration-300 hover:scale-110 ${
+                        selectedDevice?.host === node.device.host 
+                          ? 'ring-2 ring-blue-400 ring-offset-2 ring-offset-slate-900' 
+                          : ''
+                      }`}
+                      style={{ left: node.x, top: node.y }}
+                      onClick={() => setSelectedDevice(node.device)}
+                    >
+                      <div className={`w-full h-full rounded-full flex items-center justify-center border-2 transition-colors ${
+                        node.device.riskScore > 75 
+                          ? 'bg-red-500/20 border-red-500 text-red-400'
+                          : node.device.riskScore > 50
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-400'
+                          : node.device.riskScore > 25
+                          ? 'bg-yellow-500/20 border-yellow-500 text-yellow-400'
+                          : 'bg-green-500/20 border-green-500 text-green-400'
+                      }`}>
+                        <DeviceIcon className="w-6 h-6" />
+                      </div>
+                      {/* Risk indicator pulse */}
+                      {node.device.riskScore > 50 && (
+                        <div className="absolute inset-0 rounded-full border border-red-500/50 animate-ping"></div>
+                      )}
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent className="bg-slate-800 border-slate-600 text-white max-w-xs">
+                    <div className="space-y-2">
+                      <div className="font-semibold">{node.device.host}</div>
+                      <div className="text-sm text-gray-300">
+                        <div>OS: {node.device.osMatches.length > 0 ? node.device.osMatches[0].name : 'Unknown'}</div>
+                        <div>MAC: {node.device.mac}</div>
+                        <div>Risk Score: {node.device.riskScore}/100</div>
+                        <div>Open Ports: {node.device.tcpPorts.length}</div>
+                        <div>Vulnerabilities: {node.device.tcpPorts.reduce((sum, port) => sum + port.cves.length, 0)}</div>
+                      </div>
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
+          );
+        })}
+
+        {/* Real-time data flow animation */}
+        <div className="absolute inset-0 pointer-events-none">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div
+              key={i}
+              className="absolute w-2 h-2 bg-green-400 rounded-full animate-ping"
+              style={{
+                left: Math.random() * 100 + '%',
+                top: Math.random() * 100 + '%',
+                animationDelay: `${i * 0.5}s`,
+                animationDuration: '2s'
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Legend */}
+        <div className="absolute bottom-4 left-4 bg-slate-800/80 rounded p-3 text-xs">
+          <div className="text-gray-300 font-semibold mb-2">Risk Levels</div>
+          <div className="space-y-1">
+            <div className="flex items-center space-x-2">
+              <div className="w-3 h-3 rounded-full bg-green-500"></div>
+              <span className="text-gray-400">Low (0-25)</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
+              <span className="text-gray-400">Medium (26-50)</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <div className="w-3 h-3 rounded-full bg-orange-500"></div>
+              <span className="text-gray-400">High (51-75)</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <div className="w-3 h-3 rounded-full bg-red-500"></div>
+              <span className="text-gray-400">Critical (76+)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="min-h-screen">
+    <TooltipProvider>
+      <div className="min-h-screen">
       {/* Header */}
       <header className="bg-black/90 backdrop-blur-sm border-b border-green-500/30 sticky top-0 z-50 relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-r from-green-500/5 via-transparent to-purple-500/5"></div>
@@ -359,8 +526,8 @@ export default function ThreatDashboard() {
               <div className="flex items-center space-x-4">
                 <Shield className="cyber-text text-3xl animate-pulse" />
                 <div>
-                  <h1 className="text-2xl font-bold terminal-header glitch cyber-text" data-text="VULNDETECT PRO">
-                    VULNDETECT PRO
+                  <h1 className="text-2xl font-bold terminal-header glitch cyber-text" data-text="CYBER CHOKIDAR">
+                    CYBER CHOKIDAR
                   </h1>
                   <span className="text-xs cyber-accent font-mono tracking-wider">
                     [NEURAL SECURITY MATRIX v4.0]
@@ -782,22 +949,34 @@ export default function ThreatDashboard() {
             <Card className="card-glow bg-slate-800/60 border-slate-700/30">
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg font-semibold text-white">Network Topology</CardTitle>
+                  <CardTitle className="text-lg font-semibold text-white flex items-center">
+                    <Network className="w-5 h-5 mr-2 text-blue-400" />
+                    Interactive Network Topology
+                    <Badge className="ml-2 bg-green-500/20 text-green-400 border-green-500/30">
+                      Real-time
+                    </Badge>
+                  </CardTitle>
                   <div className="flex space-x-2">
-                    <Button variant="outline" size="sm">
-                      <Search className="w-4 h-4" />
+                    <Button variant="outline" size="sm" className="bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 border-blue-500/30">
+                      <Search className="w-4 h-4 mr-1" />
+                      Scan
                     </Button>
-                    <Button variant="outline" size="sm" onClick={exportCSV}>
-                      <Download className="w-4 h-4" />
+                    <Button variant="outline" size="sm" onClick={exportCSV} className="bg-green-500/20 hover:bg-green-500/30 text-green-400 border-green-500/30">
+                      <Download className="w-4 h-4 mr-1" />
+                      Export
                     </Button>
                   </div>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="bg-slate-900/50 rounded-lg p-8 text-center border border-slate-700/30">
-                  <Network className="w-16 h-16 text-blue-400 mx-auto mb-4" />
-                  <p className="text-gray-400">Interactive network topology visualization</p>
-                  <p className="text-sm text-gray-500 mt-2">Showing {scanResults.devices.length} discovered devices</p>
+                <NetworkTopology devices={scanResults.devices} />
+                <div className="mt-4 text-center text-sm text-gray-400">
+                  <span className="inline-flex items-center space-x-2">
+                    <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                    <span>Real-time network discovery active</span>
+                  </span>
+                  <span className="mx-4">•</span>
+                  <span>Showing {scanResults.devices.length} discovered devices</span>
                 </div>
               </CardContent>
             </Card>
@@ -897,10 +1076,147 @@ export default function ThreatDashboard() {
                             </Badge>
                           </td>
                           <td className="p-4">
-                            <Button variant="ghost" size="sm" className="text-blue-400 hover:text-blue-300">
-                              <Info className="w-4 h-4 mr-1" />
-                              Details
-                            </Button>
+                            <Dialog>
+                              <DialogTrigger asChild>
+                                <Button variant="ghost" size="sm" className="text-blue-400 hover:text-blue-300 hover:bg-blue-500/20">
+                                  <Eye className="w-4 h-4 mr-1" />
+                                  Details
+                                </Button>
+                              </DialogTrigger>
+                              <DialogContent className="max-w-4xl bg-slate-800 border-slate-600 text-white">
+                                <DialogHeader>
+                                  <DialogTitle className="flex items-center space-x-2">
+                                    <div className={`w-3 h-3 rounded-full ${
+                                      device.riskScore > 75 ? 'bg-red-500' : 
+                                      device.riskScore > 50 ? 'bg-orange-500' : 
+                                      device.riskScore > 25 ? 'bg-yellow-500' : 'bg-green-500'
+                                    }`}></div>
+                                    <span>Device Analysis: {device.host}</span>
+                                  </DialogTitle>
+                                  <DialogDescription className="text-gray-300">
+                                    Comprehensive device information and security assessment
+                                  </DialogDescription>
+                                </DialogHeader>
+                                
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                  {/* Device Information */}
+                                  <div className="space-y-4">
+                                    <h3 className="text-lg font-semibold text-white border-b border-slate-600 pb-2">
+                                      Device Information
+                                    </h3>
+                                    <div className="space-y-3">
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-400">IP Address:</span>
+                                        <span className="font-mono text-green-400">{device.host}</span>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-400">MAC Address:</span>
+                                        <span className="font-mono text-blue-400">{device.mac}</span>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-400">Status:</span>
+                                        <Badge className="bg-green-500/20 text-green-400">Online</Badge>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-400">Operating System:</span>
+                                        <span className="text-white">
+                                          {device.osMatches.length > 0 ? device.osMatches[0].name : 'Unknown'}
+                                        </span>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-400">Risk Score:</span>
+                                        <div className="flex items-center space-x-2">
+                                          <span className={`font-bold ${
+                                            device.riskScore > 75 ? 'text-red-400' : 
+                                            device.riskScore > 50 ? 'text-orange-400' : 
+                                            device.riskScore > 25 ? 'text-yellow-400' : 'text-green-400'
+                                          }`}>
+                                            {device.riskScore}/100
+                                          </span>
+                                          <Badge className={`${
+                                            device.riskScore > 75 ? 'bg-red-500/20 text-red-400' : 
+                                            device.riskScore > 50 ? 'bg-orange-500/20 text-orange-400' : 
+                                            device.riskScore > 25 ? 'bg-yellow-500/20 text-yellow-400' : 'bg-green-500/20 text-green-400'
+                                          }`}>
+                                            {device.riskScore > 75 ? 'Critical' : device.riskScore > 50 ? 'High' : device.riskScore > 25 ? 'Medium' : 'Low'}
+                                          </Badge>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Network Services */}
+                                  <div className="space-y-4">
+                                    <h3 className="text-lg font-semibold text-white border-b border-slate-600 pb-2">
+                                      Network Services
+                                    </h3>
+                                    <div className="max-h-64 overflow-y-auto space-y-2">
+                                      {device.tcpPorts.map((port, portIndex) => (
+                                        <div key={portIndex} className="bg-slate-700/30 rounded p-3 border border-slate-600/50">
+                                          <div className="flex items-center justify-between mb-2">
+                                            <div className="flex items-center space-x-2">
+                                              <Badge variant="outline" className="bg-blue-500/20 text-blue-400 border-blue-500/30">
+                                                Port {port.port}
+                                              </Badge>
+                                              <span className="text-sm text-gray-300">{port.name}</span>
+                                            </div>
+                                            <Badge className={`${port.state === 'open' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+                                              {port.state}
+                                            </Badge>
+                                          </div>
+                                          <div className="text-sm text-gray-400">
+                                            <div>Service: {port.product}</div>
+                                            {port.version && <div>Version: {port.version}</div>}
+                                            {port.cves.length > 0 && (
+                                              <div className="mt-1">
+                                                <span className="text-red-400">Vulnerabilities: {port.cves.length}</span>
+                                              </div>
+                                            )}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Vulnerabilities Summary */}
+                                {device.tcpPorts.some(port => port.cves.length > 0) && (
+                                  <div className="mt-6">
+                                    <h3 className="text-lg font-semibold text-white border-b border-slate-600 pb-2 mb-4">
+                                      Security Vulnerabilities
+                                    </h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                      {device.tcpPorts.flatMap(port => 
+                                        port.cves.map((cve, cveIndex) => (
+                                          <div key={`${port.port}-${cveIndex}`} className={`bg-slate-700/30 rounded p-3 border ${
+                                            cve.severity === 'CRITICAL' ? 'border-red-500/50' :
+                                            cve.severity === 'HIGH' ? 'border-orange-500/50' :
+                                            cve.severity === 'MEDIUM' ? 'border-yellow-500/50' : 'border-green-500/50'
+                                          }`}>
+                                            <div className="flex items-center justify-between mb-2">
+                                              <Badge className={`${
+                                                cve.severity === 'CRITICAL' ? 'bg-red-500 text-white' :
+                                                cve.severity === 'HIGH' ? 'bg-orange-500 text-white' :
+                                                cve.severity === 'MEDIUM' ? 'bg-yellow-500 text-black' : 'bg-green-500 text-white'
+                                              }`}>
+                                                {cve.severity}
+                                              </Badge>
+                                              <Badge variant="outline" className="text-yellow-400 border-yellow-500/30">
+                                                CVSS: {cve.score}
+                                              </Badge>
+                                            </div>
+                                            <div className="text-sm">
+                                              <div className="font-semibold text-white mb-1">{cve.id}</div>
+                                              <div className="text-gray-400 text-xs mb-2">Port: {port.port} ({port.name})</div>
+                                            </div>
+                                          </div>
+                                        ))
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </DialogContent>
+                            </Dialog>
                           </td>
                         </tr>
                       ))}
@@ -945,24 +1261,184 @@ export default function ThreatDashboard() {
                                   CVSS: {cve.score}
                                 </Badge>
                               </div>
-                              <h4 className="text-white font-medium mb-2">{cve.id} @ {device.host}:{port.port}</h4>
+                              <h4 className="text-white font-medium mb-2 flex items-center">
+                                {cve.id} @ {device.host}:{port.port}
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <AlertCircle className="w-4 h-4 ml-2 text-blue-400 hover:text-blue-300 cursor-help" />
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-sm bg-slate-800 border-slate-600 text-white">
+                                      <div className="space-y-2">
+                                        <div className="font-semibold text-blue-400">Vulnerability Location</div>
+                                        <div className="text-sm text-gray-300">
+                                          <div>Host: {device.host}</div>
+                                          <div>Service: {port.product} ({port.name})</div>
+                                          <div>Port: {port.port}/{port.state}</div>
+                                          {port.version && <div>Version: {port.version}</div>}
+                                        </div>
+                                      </div>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
+                              </h4>
                               <p className="text-gray-400 text-sm mb-3">{cve.description}</p>
                               <div className="flex items-center space-x-4 text-sm">
                                 <span className="text-gray-500">Affected Service: {port.product}</span>
                                 {cve.severity === 'CRITICAL' && (
-                                  <span className="text-yellow-400">⚡ High Priority</span>
+                                  <Badge className="bg-red-600 text-white animate-pulse">
+                                    <Zap className="w-3 h-3 mr-1" />
+                                    URGENT
+                                  </Badge>
                                 )}
                               </div>
                             </div>
                             <div className="flex flex-col space-y-2 ml-4">
-                              <Button size="sm" variant="outline" className="bg-red-500/20 hover:bg-red-500/30 text-red-400 border-red-500/30">
-                                <Shield className="w-4 h-4 mr-1" />
-                                Remediate
-                              </Button>
-                              <Button size="sm" variant="outline" className="bg-slate-700/50 hover:bg-slate-700/70 text-gray-300 border-slate-600">
-                                <Info className="w-4 h-4 mr-1" />
-                                Details
-                              </Button>
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button size="sm" variant="outline" className="bg-red-500/20 hover:bg-red-500/30 text-red-400 border-red-500/30">
+                                      <SecurityIcon className="w-4 h-4 mr-1" />
+                                      Remediate
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent className="max-w-md bg-slate-800 border-slate-600 text-white">
+                                    <div className="space-y-3">
+                                      <div className="font-semibold text-red-400">Quick Remediation</div>
+                                      <div className="text-sm text-gray-300">
+                                        <div className="space-y-1">
+                                          <div>• Update {port.product} to latest version</div>
+                                          <div>• Apply security patches for {cve.id}</div>
+                                          <div>• Consider blocking port {port.port} if not essential</div>
+                                          {cve.severity === 'CRITICAL' && (
+                                            <div className="text-red-300">• Isolate system until patched</div>
+                                          )}
+                                        </div>
+                                        <div className="mt-2 text-xs text-gray-400">
+                                          Click Details for comprehensive guide
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                              
+                              <Dialog>
+                                <DialogTrigger asChild>
+                                  <Button size="sm" variant="outline" className="bg-slate-700/50 hover:bg-slate-700/70 text-gray-300 border-slate-600">
+                                    <Info className="w-4 h-4 mr-1" />
+                                    Details
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent className="max-w-3xl bg-slate-800 border-slate-600 text-white">
+                                  <DialogHeader>
+                                    <DialogTitle className="flex items-center space-x-2">
+                                      <Badge className={`${
+                                        cve.severity === 'CRITICAL' ? 'bg-red-500' :
+                                        cve.severity === 'HIGH' ? 'bg-orange-500' :
+                                        cve.severity === 'MEDIUM' ? 'bg-yellow-500' : 'bg-green-500'
+                                      } text-white`}>
+                                        {cve.severity}
+                                      </Badge>
+                                      <span>{cve.id}</span>
+                                    </DialogTitle>
+                                    <DialogDescription className="text-gray-300">
+                                      Comprehensive vulnerability analysis and remediation guidance
+                                    </DialogDescription>
+                                  </DialogHeader>
+
+                                  <div className="space-y-4 max-h-96 overflow-y-auto">
+                                    {/* Vulnerability Overview */}
+                                    <div>
+                                      <h3 className="text-lg font-semibold text-white border-b border-slate-600 pb-2 mb-3">
+                                        Vulnerability Overview
+                                      </h3>
+                                      <div className="grid grid-cols-2 gap-4 text-sm">
+                                        <div className="space-y-2">
+                                          <div className="flex justify-between">
+                                            <span className="text-gray-400">CVE ID:</span>
+                                            <span className="font-mono text-blue-400">{cve.id}</span>
+                                          </div>
+                                          <div className="flex justify-between">
+                                            <span className="text-gray-400">CVSS Score:</span>
+                                            <Badge className="bg-yellow-500/20 text-yellow-400">{cve.score}/10</Badge>
+                                          </div>
+                                        </div>
+                                        <div className="space-y-2">
+                                          <div className="flex justify-between">
+                                            <span className="text-gray-400">Affected System:</span>
+                                            <span className="text-white">{device.host}:{port.port}</span>
+                                          </div>
+                                          <div className="flex justify-between">
+                                            <span className="text-gray-400">Service:</span>
+                                            <span className="text-white">{port.product}</span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* Description */}
+                                    <div>
+                                      <h3 className="text-lg font-semibold text-white border-b border-slate-600 pb-2 mb-3">
+                                        Description
+                                      </h3>
+                                      <p className="text-gray-300 text-sm leading-relaxed">
+                                        {cve.description}
+                                      </p>
+                                    </div>
+
+                                    {/* Remediation Steps */}
+                                    <div>
+                                      <h3 className="text-lg font-semibold text-white border-b border-slate-600 pb-2 mb-3">
+                                        Remediation Guide
+                                      </h3>
+                                      <div className="space-y-3">
+                                        <div className="bg-red-500/10 border border-red-500/30 rounded p-3">
+                                          <div className="font-semibold text-red-400 mb-2">Immediate Actions</div>
+                                          <div className="text-sm text-gray-300 space-y-1">
+                                            <div>• Update {port.product} to the latest version</div>
+                                            <div>• Apply security patches addressing {cve.id}</div>
+                                            <div>• Restart services after patching</div>
+                                            {cve.severity === 'CRITICAL' && (
+                                              <div className="text-red-300 font-medium">• Consider isolating affected system</div>
+                                            )}
+                                          </div>
+                                        </div>
+                                        
+                                        <div className="bg-yellow-500/10 border border-yellow-500/30 rounded p-3">
+                                          <div className="font-semibold text-yellow-400 mb-2">Verification Steps</div>
+                                          <div className="text-sm text-gray-300 space-y-1">
+                                            <div>• Re-scan system to confirm vulnerability resolved</div>
+                                            <div>• Test application functionality</div>
+                                            <div>• Monitor system logs for anomalies</div>
+                                          </div>
+                                        </div>
+
+                                        <div className="bg-green-500/10 border border-green-500/30 rounded p-3">
+                                          <div className="font-semibold text-green-400 mb-2">Prevention Measures</div>
+                                          <div className="text-sm text-gray-300 space-y-1">
+                                            <div>• Implement regular security patching schedule</div>
+                                            <div>• Enable automatic updates where appropriate</div>
+                                            <div>• Configure network segmentation</div>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* External Resources */}
+                                    <div className="flex space-x-2 pt-4 border-t border-slate-600">
+                                      <Button size="sm" variant="outline" className="bg-blue-500/20 text-blue-400 border-blue-500/30">
+                                        <ExternalLink className="w-4 h-4 mr-1" />
+                                        CVE Database
+                                      </Button>
+                                      <Button size="sm" variant="outline" className="bg-green-500/20 text-green-400 border-green-500/30">
+                                        <Download className="w-4 h-4 mr-1" />
+                                        Patch Guide
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </DialogContent>
+                              </Dialog>
                             </div>
                           </div>
                           {cve.severity === 'CRITICAL' && (
@@ -1002,7 +1478,8 @@ export default function ThreatDashboard() {
             <Settings className="w-5 h-5" />
           </Button>
         </div>
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }
