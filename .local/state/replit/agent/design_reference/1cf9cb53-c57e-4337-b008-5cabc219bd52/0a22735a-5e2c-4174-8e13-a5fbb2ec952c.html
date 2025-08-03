@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Threat Intel Dashboard - Network Vulnerability Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'cyber-dark': '#0d1117',
+                        'cyber-darker': '#161b22',
+                        'cyber-border': '#30363d',
+                        'cyber-blue': '#2563eb',
+                        'cyber-blue-light': '#3b82f6',
+                        'cyber-text': '#c9d1d9',
+                        'cyber-text-dim': '#8b949e'
+                    },
+                    fontFamily: {
+                        'mono': ['Roboto Mono', 'monospace']
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s ease-in-out infinite',
+                        'scan-glow': 'scan-glow 2s ease-in-out infinite',
+                        'progress-slide': 'progress-slide 0.5s ease-out'
+                    }
+                }
+            }
+        };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Roboto Mono', monospace;
+            background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+            background-attachment: fixed;
+        }
+        
+        .cyber-card {
+            background: rgba(22, 27, 34, 0.8);
+            border: 1px solid #30363d;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+        
+        .cyber-card:hover {
+            transform: translateY(-2px);
+            border-color: #2563eb;
+            box-shadow: 0 8px 25px rgba(37, 99, 235, 0.15);
+        }
+        
+        .progress-glow {
+            box-shadow: 0 0 20px rgba(37, 99, 235, 0.5);
+        }
+        
+        .scan-pulse {
+            animation: scan-glow 2s ease-in-out infinite;
+        }
+        
+        @keyframes scan-glow {
+            0%, 100% { box-shadow: 0 0 5px rgba(37, 99, 235, 0.5); }
+            50% { box-shadow: 0 0 20px rgba(37, 99, 235, 0.8), 0 0 30px rgba(37, 99, 235, 0.4); }
+        }
+        
+        @keyframes progress-slide {
+            from { width: 0%; }
+            to { width: var(--progress-width); }
+        }
+        
+        .status-connected {
+            color: #22c55e;
+            text-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+        }
+        
+        .status-disconnected {
+            color: #ef4444;
+            text-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+        }
+        
+        .status-scanning {
+            color: #f59e0b;
+            text-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+        }
+        
+        .vulnerability-critical { color: #ef4444; }
+        .vulnerability-high { color: #f59e0b; }
+        .vulnerability-medium { color: #eab308; }
+        .vulnerability-low { color: #22c55e; }
+        
+        .scan-phase {
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.3s ease;
+        }
+        
+        .scan-phase.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        .data-table {
+            overflow-x: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #30363d #161b22;
+        }
+        
+        .data-table::-webkit-scrollbar {
+            height: 8px;
+        }
+        
+        .data-table::-webkit-scrollbar-track {
+            background: #161b22;
+        }
+        
+        .data-table::-webkit-scrollbar-thumb {
+            background: #30363d;
+            border-radius: 4px;
+        }
+        
+        .export-btn {
+            transition: all 0.2s ease;
+        }
+        
+        .export-btn:hover {
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body class="bg-cyber-dark text-cyber-text min-h-screen">
+    <!-- @COMPONENT: Header [status display and branding] -->
+    <header class="border-b border-cyber-border bg-cyber-darker/50 backdrop-blur-sm sticky top-0 z-50">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                <div class="flex items-center space-x-4">
+                    <div class="w-10 h-10 bg-gradient-to-br from-cyber-blue to-cyber-blue-light rounded-lg flex items-center justify-center">
+                        <i class="fas fa-shield-alt text-white text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl lg:text-3xl font-bold text-cyber-blue">Threat Intel Dashboard</h1>
+                        <p class="text-sm text-cyber-text-dim">Real-time Network Vulnerability Scanner v3.2</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-6">
+                    <!-- @STATE: connectionStatus:string = 'connected' -->
+                    <div id="connection-status" class="flex items-center space-x-2">
+                        <div class="w-3 h-3 rounded-full bg-green-500 status-connected animate-pulse"></div>
+                        <span class="text-sm font-medium status-connected">SYSTEM ONLINE</span>
+                    </div>
+                    
+                    <div class="hidden sm:flex items-center space-x-2 text-xs text-cyber-text-dim">
+                        <i class="fas fa-server"></i>
+                        <span>WebSocket Connected</span>
+                    </div>
+                    
+                    <div class="px-3 py-1 bg-cyber-blue/20 border border-cyber-blue/30 rounded-full text-xs font-medium text-cyber-blue">
+                        ENTERPRISE
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+    <!-- @END_COMPONENT: Header -->
+
+    <div class="container mx-auto px-6 py-8">
+        <!-- @COMPONENT: DashboardStats [overview metrics] -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="cyber-card rounded-xl p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-cyber-text-dim mb-1">Total Assets</p>
+                        <p class="text-3xl font-bold text-white" data-bind="stats.totalAssets">247</p>
+                    </div>
+                    <div class="w-12 h-12 bg-cyber-blue/20 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-network-wired text-cyber-blue text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-sm">
+                    <i class="fas fa-arrow-up text-green-500 mr-1"></i>
+                    <span class="text-green-500">+12 new</span>
+                    <span class="text-cyber-text-dim ml-2">this scan</span>
+                </div>
+            </div>
+
+            <div class="cyber-card rounded-xl p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-cyber-text-dim mb-1">Critical Vulnerabilities</p>
+                        <p class="text-3xl font-bold text-red-400" data-bind="stats.criticalVulns">23</p>
+                    </div>
+                    <div class="w-12 h-12 bg-red-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-exclamation-triangle text-red-400 text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-sm">
+                    <i class="fas fa-arrow-down text-green-500 mr-1"></i>
+                    <span class="text-green-500">-5 resolved</span>
+                    <span class="text-cyber-text-dim ml-2">last 24h</span>
+                </div>
+            </div>
+
+            <div class="cyber-card rounded-xl p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-cyber-text-dim mb-1">Risk Score</p>
+                        <p class="text-3xl font-bold text-yellow-400" data-bind="stats.riskScore">7.8<span class="text-lg">/10</span></p>
+                    </div>
+                    <div class="w-12 h-12 bg-yellow-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-tachometer-alt text-yellow-400 text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <div class="w-full bg-gray-700 rounded-full h-2">
+                        <div class="bg-gradient-to-r from-yellow-500 to-red-500 h-2 rounded-full" style="width: 78%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="cyber-card rounded-xl p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-cyber-text-dim mb-1">Last Scan</p>
+                        <p class="text-lg font-semibold text-white" data-bind="stats.lastScan">2 min ago</p>
+                    </div>
+                    <div class="w-12 h-12 bg-green-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-clock text-green-400 text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 text-sm text-cyber-text-dim">
+                    <span>Next: Auto-scan in 58m</span>
+                </div>
+            </div>
+        </div>
+        <!-- @END_COMPONENT: DashboardStats -->
+
+        <!-- @COMPONENT: ScanConfiguration [scan setup and controls] -->
+        <div class="cyber-card rounded-xl p-6 mb-8">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-semibold text-white flex items-center">
+                    <i class="fas fa-cogs text-cyber-blue mr-3"></i>
+                    Scan Configuration
+                </h2>
+                <div class="flex items-center space-x-2 text-sm text-cyber-text-dim">
+                    <i class="fas fa-info-circle"></i>
+                    <span>Configure scan parameters and execution</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                <div>
+                    <label class="block text-sm font-medium text-cyber-text-dim mb-2">
+                        <i class="fas fa-sitemap mr-2"></i>Target Network Range
+                    </label>
+                    <input 
+                        type="text" 
+                        id="network-range" 
+                        class="w-full bg-cyber-darker border border-cyber-border text-white rounded-lg px-4 py-3 focus:border-cyber-blue focus:ring-2 focus:ring-cyber-blue/20 focus:outline-none transition-all"
+                        placeholder="e.g., 192.168.1.0/24"
+                        value="192.168.1.0/24"
+                        data-bind="scanConfig.networkRange"
+                    >
+                    <p class="text-xs text-cyber-text-dim mt-1">CIDR notation supported</p>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-cyber-text-dim mb-2">
+                        <i class="fas fa-key mr-2"></i>Authentication Mode
+                    </label>
+                    <select id="scan-type" class="w-full bg-cyber-darker border border-cyber-border text-white rounded-lg px-4 py-3 focus:border-cyber-blue focus:ring-2 focus:ring-cyber-blue/20 focus:outline-none transition-all" data-bind="scanConfig.authMode">
+                        <option value="non-auth">Unauthenticated Scan</option>
+                        <option value="auth">Authenticated Scan</option>
+                        <option value="hybrid">Hybrid Approach</option>
+                    </select>
+                    <p class="text-xs text-cyber-text-dim mt-1">Depth vs. safety tradeoff</p>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-cyber-text-dim mb-2">
+                        <i class="fas fa-tachometer-alt mr-2"></i>Scan Intensity
+                    </label>
+                    <select id="scan-intensity" class="w-full bg-cyber-darker border border-cyber-border text-white rounded-lg px-4 py-3 focus:border-cyber-blue focus:ring-2 focus:ring-cyber-blue/20 focus:outline-none transition-all" data-bind="scanConfig.intensity">
+                        <option value="stealth">Stealth Mode (IDS Evasion)</option>
+                        <option value="normal">Normal Scanning</option>
+                        <option value="aggressive">Aggressive Discovery</option>
+                    </select>
+                    <p class="text-xs text-cyber-text-dim mt-1">Detection vs. thoroughness</p>
+                </div>
+            </div>
+
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                <div class="flex items-center space-x-6">
+                    <label class="flex items-center cursor-pointer">
+                        <input type="checkbox" id="continuous-monitoring" class="sr-only" data-bind="scanConfig.continuousMode">
+                        <div class="relative">
+                            <div class="w-10 h-6 bg-gray-600 rounded-full shadow-inner"></div>
+                            <div class="absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform duration-200 ease-in-out"></div>
+                        </div>
+                        <span class="ml-3 text-sm font-medium text-cyber-text-dim">
+                            <i class="fas fa-infinity mr-2 text-cyber-blue"></i>Continuous Monitoring
+                        </span>
+                    </label>
+
+                    <label class="flex items-center cursor-pointer">
+                        <input type="checkbox" id="safe-mode" class="sr-only" checked data-bind="scanConfig.safeMode">
+                        <div class="relative">
+                            <div class="w-10 h-6 bg-cyber-blue rounded-full shadow-inner"></div>
+                            <div class="absolute right-1 top-1 bg-white w-4 h-4 rounded-full transition-transform duration-200 ease-in-out"></div>
+                        </div>
+                        <span class="ml-3 text-sm font-medium text-cyber-text-dim">
+                            <i class="fas fa-shield-alt mr-2 text-green-400"></i>Safe Mode
+                        </span>
+                    </label>
+                </div>
+
+                <div class="flex items-center space-x-4">
+                    <button id="schedule-scan-btn" class="px-6 py-3 bg-cyber-darker border border-cyber-border text-cyber-text-dim rounded-lg hover:border-cyber-blue hover:text-white transition-all duration-200 flex items-center">
+                        <i class="fas fa-calendar-alt mr-2"></i>
+                        Schedule
+                    </button>
+
+                    <button id="start-scan-btn" class="px-8 py-3 bg-gradient-to-r from-cyber-blue to-cyber-blue-light text-white font-semibold rounded-lg hover:shadow-lg hover:shadow-cyber-blue/25 transition-all duration-200 flex items-center scan-pulse" data-event="click:startScan">
+                        <i class="fas fa-play mr-2"></i>
+                        Execute Scan
+                    </button>
+                </div>
+            </div>
+        </div>
+        <!-- @END_COMPONENT: ScanConfiguration -->
+
+        <!-- @COMPONENT: ScanProgress [real-time scan progress display] -->
+        <div id="scan-progress-section" class="cyber-card rounded-xl p-6 mb-8 hidden">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-semibold text-white flex items-center">
+                    <i class="fas fa-search text-yellow-400 mr-3 animate-spin"></i>
+                    Scan in Progress
+                </h2>
+                <button id="stop-scan-btn" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm transition-all duration-200">
+                    <i class="fas fa-stop mr-2"></i>Stop Scan
+                </button>
+            </div>
+
+            <!-- Overall Progress -->
+            <div class="mb-6">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm font-medium text-cyber-text-dim">Overall Progress</span>
+                    <span id="overall-percentage" class="text-sm font-bold text-white">0%</span>
+                </div>
+                <div class="w-full bg-gray-700 rounded-full h-4 overflow-hidden">
+                    <div 
+                        id="overall-progress-bar" 
+                        class="bg-gradient-to-r from-cyber-blue to-cyber-blue-light h-full rounded-full transition-all duration-500 ease-out progress-glow"
+                        style="width: 0%"
+                    ></div>
+                </div>
+                <div class="flex justify-between text-xs text-cyber-text-dim mt-1">
+                    <span id="scan-start-time">Started: --:--</span>
+                    <span id="estimated-completion">ETA: Calculating...</span>
+                </div>
+            </div>
+
+            <!-- Scan Phases -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="scan-phase" id="phase-discovery">
+                    <div class="bg-cyber-darker border border-cyber-border rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium">Discovery</span>
+                            <i class="fas fa-radar"></i>
+                        </div>
+                        <div class="text-2xl font-bold text-cyber-blue mb-1" data-bind="scanPhases.discovery.found">0</div>
+                        <div class="text-xs text-cyber-text-dim">hosts found</div>
+                    </div>
+                </div>
+
+                <div class="scan-phase" id="phase-port-scan">
+                    <div class="bg-cyber-darker border border-cyber-border rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium">Port Scan</span>
+                            <i class="fas fa-door-open"></i>
+                        </div>
+                        <div class="text-2xl font-bold text-yellow-400 mb-1" data-bind="scanPhases.portScan.openPorts">0</div>
+                        <div class="text-xs text-cyber-text-dim">open ports</div>
+                    </div>
+                </div>
+
+                <div class="scan-phase" id="phase-service-detection">
+                    <div class="bg-cyber-darker border border-cyber-border rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium">Services</span>
+                            <i class="fas fa-cogs"></i>
+                        </div>
+                        <div class="text-2xl font-bold text-green-400 mb-1" data-bind="scanPhases.serviceDetection.identified">0</div>
+                        <div class="text-xs text-cyber-text-dim">identified</div>
+                    </div>
+                </div>
+
+                <div class="scan-phase" id="phase-vulnerability-check">
+                    <div class="bg-cyber-darker border border-cyber-border rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium">CVE Check</span>
+                            <i class="fas fa-bug"></i>
+                        </div>
+                        <div class="text-2xl font-bold text-red-400 mb-1" data-bind="scanPhases.vulnerabilityCheck.found">0</div>
+                        <div class="text-xs text-cyber-text-dim">vulnerabilities</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Current Activity -->
+            <div class="bg-cyber-darker border border-cyber-border rounded-lg p-4">
+                <div class="flex items-center mb-2">
+                    <i class="fas fa-terminal text-cyber-blue mr-2"></i>
+                    <span class="text-sm font-medium text-cyber-text-dim">Current Activity</span>
+                </div>
+                <div id="current-activity" class="text-sm text-white font-mono" data-bind="scanStatus.currentActivity">
+                    Initializing scan parameters...
+                </div>
+                <div class="mt-2 text-xs text-cyber-text-dim">
+                    Host: <span id="current-host" data-bind="scanStatus.currentHost">--</span> | 
+                    Phase: <span id="current-phase" data-bind="scanStatus.currentPhase">--</span> |
+                    Rate: <span id="scan-rate" data-bind="scanStatus.rate">-- hosts/min</span>
+                </div>
+            </div>
+        </div>
+        <!-- @END_COMPONENT: ScanProgress -->
+
+        <!-- @COMPONENT: ScanResults [completed scan data display] -->
+        <div id="scan-results-section" class="hidden">
+            <div class="cyber-card rounded-xl p-6 mb-8">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
+                    <div>
+                        <h2 class="text-xl font-semibold text-white flex items-center">
+                            <i class="fas fa-chart-line text-green-400 mr-3"></i>
+                            Scan Results
+                        </h2>
+                        <p class="text-sm text-cyber-text-dim mt-1" data-bind="scanResults.summary">
+                            Network: 192.168.1.0/24 | Completed: <span id="scan-completion-time">--</span>
+                        </p>
+                    </div>
+
+                    <div class="flex items-center space-x-3">
+                        <button class="export-btn px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm transition-all duration-200" data-event="click:exportCSV">
+                            <i class="fas fa-file-csv mr-2"></i>Export CSV
+                        </button>
+                        <button class="export-btn px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm transition-all duration-200" data-event="click:exportPDF">
+                            <i class="fas fa-file-pdf mr-2"></i>Export PDF
+                        </button>
+                        <button class="export-btn px-4 py-2 bg-cyber-blue hover:bg-cyber-blue-light text-white rounded-lg text-sm transition-all duration-200" data-event="click:generateReport">
+                            <i class="fas fa-file-alt mr-2"></i>Full Report
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Results Summary -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-cyber-darker border border-cyber-border rounded-lg p-4">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-2xl font-bold text-white" data-bind="scanResults.hostsFound">156</div>
+                                <div class="text-sm text-cyber-text-dim">Hosts Discovered</div>
+                            </div>
+                            <i class="fas fa-server text-cyber-blue text-2xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-cyber-darker border border-cyber-border rounded-lg p-4">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-2xl font-bold text-red-400" data-bind="scanResults.vulnerabilitiesFound">89</div>
+                                <div class="text-sm text-cyber-text-dim">Vulnerabilities</div>
+                            </div>
+                            <i class="fas fa-exclamation-triangle text-red-400 text-2xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-cyber-darker border border-cyber-border rounded-lg p-4">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-2xl font-bold text-yellow-400" data-bind="scanResults.scanDuration">4m 32s</div>
+                                <div class="text-sm text-cyber-text-dim">Scan Duration</div>
+                            </div>
+                            <i class="fas fa-stopwatch text-yellow-400 text-2xl"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Results Table -->
+                <div class="data-table">
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead>
+                                <tr class="border-b border-cyber-border">
+                                    <th class="text-left py-3 px-4 text-sm font-medium text-cyber-text-dim">Host</th>
+                                    <th class="text-left py-3 px-4 text-sm font-medium text-cyber-text-dim">Status</th>
+                                    <th class="text-left py-3 px-4 text-sm font-medium text-cyber-text-dim">OS</th>
+                                    <th class="text-left py-3 px-4 text-sm font-medium text-cyber-text-dim">Open Ports</th>
+                                    <th class="text-left py-3 px-4 text-sm font-medium text-cyber-text-dim">Vulnerabilities</th>
+                                    <th class="text-left py-3 px-4 text-sm font-medium text-cyber-text-dim">Risk Score</th>
+                                    <th class="text-left py-3 px-4 text-sm font-medium text-cyber-text-dim">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="results-table-body">
+                                <!-- @MAP: scanResults.hosts.map(host => ( -->
+                                <tr class="border-b border-cyber-border/50 hover:bg-cyber-darker/50 transition-colors">
+                                    <td class="py-4 px-4">
+                                        <div class="font-mono text-sm text-white" data-mock="true">192.168.1.1</div>
+                                        <div class="text-xs text-cyber-text-dim" data-mock="true">Router Gateway</div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-500/20 text-green-400">
+                                            <i class="fas fa-circle mr-1 text-xs"></i>Online
+                                        </span>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="text-sm text-white" data-mock="true">Linux 5.4</div>
+                                        <div class="text-xs text-cyber-text-dim" data-mock="true">OpenWrt</div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex flex-wrap gap-1">
+                                            <span class="px-2 py-1 bg-cyber-blue/20 text-cyber-blue text-xs rounded" data-mock="true">22</span>
+                                            <span class="px-2 py-1 bg-cyber-blue/20 text-cyber-blue text-xs rounded" data-mock="true">80</span>
+                                            <span class="px-2 py-1 bg-cyber-blue/20 text-cyber-blue text-xs rounded" data-mock="true">443</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex items-center space-x-1">
+                                            <span class="vulnerability-critical text-sm font-bold" data-mock="true">2</span>
+                                            <span class="vulnerability-high text-sm" data-mock="true">5</span>
+                                            <span class="vulnerability-medium text-sm" data-mock="true">3</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex items-center space-x-2">
+                                            <span class="text-red-400 font-bold" data-mock="true">8.2</span>
+                                            <div class="w-16 bg-gray-700 rounded-full h-2">
+                                                <div class="bg-red-400 h-2 rounded-full" style="width: 82%"></div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <button class="text-cyber-blue hover:text-cyber-blue-light text-sm" data-event="click:viewHostDetails">
+                                            <i class="fas fa-eye mr-1"></i>Details
+                                        </button>
+                                    </td>
+                                </tr>
+
+                                <tr class="border-b border-cyber-border/50 hover:bg-cyber-darker/50 transition-colors">
+                                    <td class="py-4 px-4">
+                                        <div class="font-mono text-sm text-white" data-mock="true">192.168.1.15</div>
+                                        <div class="text-xs text-cyber-text-dim" data-mock="true">Network Camera</div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-500/20 text-green-400">
+                                            <i class="fas fa-circle mr-1 text-xs"></i>Online
+                                        </span>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="text-sm text-white" data-mock="true">Linux 2.6</div>
+                                        <div class="text-xs text-cyber-text-dim" data-mock="true">Embedded</div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex flex-wrap gap-1">
+                                            <span class="px-2 py-1 bg-cyber-blue/20 text-cyber-blue text-xs rounded" data-mock="true">80</span>
+                                            <span class="px-2 py-1 bg-cyber-blue/20 text-cyber-blue text-xs rounded" data-mock="true">554</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex items-center space-x-1">
+                                            <span class="vulnerability-critical text-sm font-bold" data-mock="true">5</span>
+                                            <span class="vulnerability-high text-sm" data-mock="true">8</span>
+                                            <span class="vulnerability-medium text-sm" data-mock="true">2</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex items-center space-x-2">
+                                            <span class="text-red-400 font-bold" data-mock="true">9.4</span>
+                                            <div class="w-16 bg-gray-700 rounded-full h-2">
+                                                <div class="bg-red-400 h-2 rounded-full" style="width: 94%"></div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <button class="text-cyber-blue hover:text-cyber-blue-light text-sm" data-event="click:viewHostDetails">
+                                            <i class="fas fa-eye mr-1"></i>Details
+                                        </button>
+                                    </td>
+                                </tr>
+
+                                <tr class="border-b border-cyber-border/50 hover:bg-cyber-darker/50 transition-colors">
+                                    <td class="py-4 px-4">
+                                        <div class="font-mono text-sm text-white" data-mock="true">192.168.1.25</div>
+                                        <div class="text-xs text-cyber-text-dim" data-mock="true">DVR System</div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-500/20 text-yellow-400">
+                                            <i class="fas fa-exclamation-triangle mr-1 text-xs"></i>Warning
+                                        </span>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="text-sm text-white" data-mock="true">Unknown</div>
+                                        <div class="text-xs text-cyber-text-dim" data-mock="true">Embedded</div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex flex-wrap gap-1">
+                                            <span class="px-2 py-1 bg-cyber-blue/20 text-cyber-blue text-xs rounded" data-mock="true">80</span>
+                                            <span class="px-2 py-1 bg-cyber-blue/20 text-cyber-blue text-xs rounded" data-mock="true">8000</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex items-center space-x-1">
+                                            <span class="vulnerability-critical text-sm font-bold" data-mock="true">12</span>
+                                            <span class="vulnerability-high text-sm" data-mock="true">6</span>
+                                            <span class="vulnerability-medium text-sm" data-mock="true">4</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <div class="flex items-center space-x-2">
+                                            <span class="text-red-400 font-bold" data-mock="true">9.8</span>
+                                            <div class="w-16 bg-gray-700 rounded-full h-2">
+                                                <div class="bg-red-400 h-2 rounded-full" style="width: 98%"></div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <button class="text-cyber-blue hover:text-cyber-blue-light text-sm" data-event="click:viewHostDetails">
+                                            <i class="fas fa-eye mr-1"></i>Details
+                                        </button>
+                                    </td>
+                                </tr>
+                                <!-- @END_MAP )) -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- @END_COMPONENT: ScanResults -->
+    </div>
+
+    <script>
+        (function() {
+            // DOM Elements
+            const startScanBtn = document.getElementById('start-scan-btn');
+            const stopScanBtn = document.getElementById('stop-scan-btn');
+            const scanProgressSection = document.getElementById('scan-progress-section');
+            const scanResultsSection = document.getElementById('scan-results-section');
+            const overallProgressBar = document.getElementById('overall-progress-bar');
+            const overallPercentage = document.getElementById('overall-percentage');
+            const currentActivity = document.getElementById('current-activity');
+            const currentHost = document.getElementById('current-host');
+            const currentPhase = document.getElementById('current-phase');
+            const scanRate = document.getElementById('scan-rate');
+            const scanStartTime = document.getElementById('scan-start-time');
+            const estimatedCompletion = document.getElementById('estimated-completion');
+            const scanCompletionTime = document.getElementById('scan-completion-time');
+
+            // Scan state
+            let scanInProgress = false;
+            let scanStarted = null;
+            let currentScanProgress = 0;
+
+            // Scan phases with realistic progress tracking
+            const scanPhases = [
+                { name: 'Discovery', duration: 15, activity: 'Discovering active hosts...' },
+                { name: 'Port Scan', duration: 40, activity: 'Scanning open ports and services...' },
+                { name: 'Service Detection', duration: 25, activity: 'Identifying service versions...' },
+                { name: 'CVE Analysis', duration: 20, activity: 'Checking vulnerability database...' }
+            ];
+
+            // Realistic host discovery simulation
+            const simulatedHosts = [
+                { ip: '192.168.1.1', type: 'Router Gateway', os: 'Linux 5.4 (OpenWrt)' },
+                { ip: '192.168.1.15', type: 'Network Camera', os: 'Linux 2.6 (Embedded)' },
+                { ip: '192.168.1.25', type: 'DVR System', os: 'Unknown (Embedded)' },
+                { ip: '192.168.1.45', type: 'Access Point', os: 'VxWorks' },
+                { ip: '192.168.1.100', type: 'Desktop PC', os: 'Windows 10' },
+                { ip: '192.168.1.105', type: 'Server', os: 'Ubuntu 20.04' }
+            ];
+
+            function updateScanPhase(phaseName, value) {
+                const phaseElements = {
+                    'Discovery': { element: document.querySelector('#phase-discovery .text-2xl'), counter: 'found' },
+                    'Port Scan': { element: document.querySelector('#phase-port-scan .text-2xl'), counter: 'openPorts' },
+                    'Service Detection': { element: document.querySelector('#phase-service-detection .text-2xl'), counter: 'identified' },
+                    'CVE Analysis': { element: document.querySelector('#phase-vulnerability-check .text-2xl'), counter: 'found' }
+                };
+
+                if (phaseElements[phaseName] && phaseElements[phaseName].element) {
+                    phaseElements[phaseName].element.textContent = value;
+                }
+            }
+
+            function activateScanPhase(phaseIndex) {
+                // Reset all phases
+                document.querySelectorAll('.scan-phase').forEach(phase => {
+                    phase.classList.remove('active');
+                });
+
+                // Activate current phase
+                const phases = ['phase-discovery', 'phase-port-scan', 'phase-service-detection', 'phase-vulnerability-check'];
+                if (phases[phaseIndex]) {
+                    document.getElementById(phases[phaseIndex]).classList.add('active');
+                }
+            }
+
+            function updateProgress(percentage, phase, activity, hostIP = null) {
+                currentScanProgress = percentage;
+                overallProgressBar.style.width = `${percentage}%`;
+                overallPercentage.textContent = `${Math.round(percentage)}%`;
+                currentActivity.textContent = activity;
+                currentPhase.textContent = phase;
+                
+                if (hostIP) {
+                    currentHost.textContent = hostIP;
+                }
+
+                // Calculate and display scan rate
+                if (scanStarted) {
+                    const elapsed = (Date.now() - scanStarted) / 1000 / 60; // minutes
+                    const hostsScanned = Math.floor((percentage / 100) * simulatedHosts.length);
+                    const rate = elapsed > 0 ? Math.round(hostsScanned / elapsed) : 0;
+                    scanRate.textContent = `${rate} hosts/min`;
+
+                    // Calculate ETA
+                    if (percentage > 0 && percentage < 100) {
+                        const totalTime = (elapsed / percentage) * 100;
+                        const remaining = totalTime - elapsed;
+                        const eta = new Date(Date.now() + remaining * 60 * 1000);
+                        estimatedCompletion.textContent = `ETA: ${eta.toLocaleTimeString()}`;
+                    }
+                }
+            }
+
+            function simulateRealisticScan() {
+                scanInProgress = true;
+                scanStarted = Date.now();
+                scanStartTime.textContent = `Started: ${new Date().toLocaleTimeString()}`;
+                
+                scanProgressSection.classList.remove('hidden');
+                scanResultsSection.classList.add('hidden');
+
+                let currentProgress = 0;
+                let currentPhaseIndex = 0;
+                let currentPhaseProgress = 0;
+                let hostsFound = 0;
+                let portsFound = 0;
+                let servicesFound = 0;
+                let vulnerabilitiesFound = 0;
+
+                activateScanPhase(0);
+
+                const scanInterval = setInterval(() => {
+                    if (!scanInProgress) {
+                        clearInterval(scanInterval);
+                        return;
+                    }
+
+                    // Progress increment varies based on phase
+                    let increment;
+                    const currentPhase = scanPhases[currentPhaseIndex];
+                    
+                    switch(currentPhaseIndex) {
+                        case 0: // Discovery - faster
+                            increment = Math.random() * 3 + 1;
+                            if (Math.random() > 0.7) {
+                                hostsFound++;
+                                updateScanPhase('Discovery', hostsFound);
+                            }
+                            break;
+                        case 1: // Port Scan - medium speed
+                            increment = Math.random() * 2 + 0.5;
+                            if (Math.random() > 0.6) {
+                                portsFound += Math.floor(Math.random() * 3) + 1;
+                                updateScanPhase('Port Scan', portsFound);
+                            }
+                            break;
+                        case 2: // Service Detection - slower
+                            increment = Math.random() * 1.5 + 0.3;
+                            if (Math.random() > 0.7) {
+                                servicesFound++;
+                                updateScanPhase('Service Detection', servicesFound);
+                            }
+                            break;
+                        case 3: // CVE Analysis - variable speed
+                            increment = Math.random() * 2 + 0.2;
+                            if (Math.random() > 0.6) {
+                                vulnerabilitiesFound += Math.floor(Math.random() * 2) + 1;
+                                updateScanPhase('CVE Analysis', vulnerabilitiesFound);
+                            }
+                            break;
+                        default:
+                            increment = 1;
+                    }
+
+                    currentPhaseProgress += increment;
+                    const phaseWeight = currentPhase.duration;
+                    const totalWeight = scanPhases.reduce((sum, phase) => sum + phase.duration, 0);
+                    const phaseStartPercent = scanPhases.slice(0, currentPhaseIndex).reduce((sum, phase) => sum + phase.duration, 0) / totalWeight * 100;
+                    
+                    currentProgress = phaseStartPercent + (currentPhaseProgress / phaseWeight) * (phaseWeight / totalWeight * 100);
+
+                    // Move to next phase if current phase is complete
+                    if (currentPhaseProgress >= phaseWeight) {
+                        currentPhaseIndex++;
+                        currentPhaseProgress = 0;
+                        if (currentPhaseIndex < scanPhases.length) {
+                            activateScanPhase(currentPhaseIndex);
+                        }
+                    }
+
+                    // Get current host being scanned
+                    const hostIndex = Math.floor((currentProgress / 100) * simulatedHosts.length);
+                    const currentHostIP = simulatedHosts[hostIndex] ? simulatedHosts[hostIndex].ip : 'Completing...';
+
+                    updateProgress(
+                        Math.min(currentProgress, 100),
+                        currentPhaseIndex < scanPhases.length ? scanPhases[currentPhaseIndex].name : 'Finalizing',
+                        currentPhaseIndex < scanPhases.length ? scanPhases[currentPhaseIndex].activity : 'Generating final report...',
+                        currentHostIP
+                    );
+
+                    // Complete scan
+                    if (currentProgress >= 100) {
+                        clearInterval(scanInterval);
+                        completeScan();
+                    }
+                }, 200 + Math.random() * 300); // Variable interval for realism
+            }
+
+            function completeScan() {
+                scanInProgress = false;
+                updateProgress(100, 'Complete', 'Scan completed successfully');
+                scanCompletionTime.textContent = new Date().toLocaleTimeString();
+                
+                setTimeout(() => {
+                    scanProgressSection.classList.add('hidden');
+                    scanResultsSection.classList.remove('hidden');
+                    
+                    // Reset scan controls
+                    startScanBtn.innerHTML = '<i class="fas fa-play mr-2"></i>Execute Scan';
+                    startScanBtn.disabled = false;
+                    startScanBtn.classList.remove('opacity-50');
+                }, 1000);
+            }
+
+            function stopScan() {
+                scanInProgress = false;
+                scanProgressSection.classList.add('hidden');
+                startScanBtn.innerHTML = '<i class="fas fa-play mr-2"></i>Execute Scan';
+                startScanBtn.disabled = false;
+                startScanBtn.classList.remove('opacity-50');
+            }
+
+            // Event Listeners
+            startScanBtn.addEventListener('click', function() {
+                const networkRange = document.getElementById('network-range').value;
+                
+                if (!networkRange.trim()) {
+                    alert('Please enter a valid network range');
+                    return;
+                }
+
+                if (scanInProgress) {
+                    return;
+                }
+
+                this.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Scanning...';
+                this.disabled = true;
+                this.classList.add('opacity-50');
+
+                // Start the realistic scan simulation
+                setTimeout(() => {
+                    simulateRealisticScan();
+                }, 500);
+            });
+
+            stopScanBtn.addEventListener('click', stopScan);
+
+            // Checkbox toggle functionality
+            document.querySelectorAll('input[type="checkbox"]').forEach(checkbox => {
+                checkbox.addEventListener('change', function() {
+                    const toggle = this.nextElementSibling;
+                    const slider = toggle.querySelector('div:last-child');
+                    
+                    if (this.checked) {
+                        toggle.classList.add('bg-cyber-blue');
+                        toggle.classList.remove('bg-gray-600');
+                        slider.style.transform = 'translateX(16px)';
+                    } else {
+                        toggle.classList.remove('bg-cyber-blue');
+                        toggle.classList.add('bg-gray-600');
+                        slider.style.transform = 'translateX(0)';
+                    }
+                });
+            });
+
+            // Export functionality
+            document.addEventListener('click', function(e) {
+                if (e.target.closest('[data-event*="export"]')) {
+                    const button = e.target.closest('button');
+                    const originalText = button.innerHTML;
+                    button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Exporting...';
+                    button.disabled = true;
+                    
+                    setTimeout(() => {
+                        button.innerHTML = originalText;
+                        button.disabled = false;
+                        alert('Export functionality would integrate with backend report generation');
+                    }, 2000);
+                }
+            });
+
+            // Initialize the dashboard
+            console.log('Threat Intel Dashboard v3.2 Initialized');
+            console.log('WebSocket connection would be established here in production');
+            
+            // Simulate initial connection status
+            setTimeout(() => {
+                document.getElementById('connection-status').innerHTML = `
+                    <div class="w-3 h-3 rounded-full bg-green-500 status-connected animate-pulse"></div>
+                    <span class="text-sm font-medium status-connected">SYSTEM ONLINE</span>
+                `;
+            }, 1000);
+        })();
+    </script>
+</body>
+</html>

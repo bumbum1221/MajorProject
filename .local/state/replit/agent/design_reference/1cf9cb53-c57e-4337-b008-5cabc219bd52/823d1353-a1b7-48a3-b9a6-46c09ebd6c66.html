@@ -1,0 +1,1390 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Threat Intel Dashboard - Advanced Network Security Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+    tailwind.config = {
+        theme: {
+            extend: {
+                colors: {
+                    'cyber-dark': '#0d1117',
+                    'cyber-card': '#161b22',
+                    'cyber-border': '#21262d',
+                    'cyber-blue': '#2563eb',
+                    'cyber-green': '#22c55e',
+                    'cyber-red': '#ef4444',
+                    'cyber-yellow': '#f59e0b'
+                },
+                fontFamily: {
+                    'mono': ['Roboto Mono', 'monospace']
+                }
+            }
+        }
+    };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Roboto Mono', monospace;
+            background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+            background-attachment: fixed;
+        }
+        
+        .cyber-glow {
+            text-shadow: 0 0 10px rgba(37, 99, 235, 0.6);
+        }
+        
+        .progress-bar {
+            background: linear-gradient(90deg, #2563eb 0%, #3b82f6 50%, #60a5fa 100%);
+            transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .progress-bar::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            animation: shimmer 2s infinite;
+        }
+        
+        @keyframes shimmer {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+        
+        @keyframes pulse-cyber {
+            0%, 100% { box-shadow: 0 0 5px rgba(37, 99, 235, 0.5); }
+            50% { box-shadow: 0 0 20px rgba(37, 99, 235, 0.8), 0 0 30px rgba(37, 99, 235, 0.4); }
+        }
+        
+        .status-connected {
+            animation: pulse-cyber 2s infinite;
+        }
+        
+        .scan-card {
+            background: rgba(22, 27, 34, 0.8);
+            border: 1px solid #21262d;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .scan-card:hover {
+            transform: translateY(-2px);
+            border-color: #2563eb;
+            box-shadow: 0 8px 25px rgba(37, 99, 235, 0.15);
+        }
+        
+        .metric-card {
+            background: linear-gradient(145deg, rgba(22, 27, 34, 0.9), rgba(33, 38, 45, 0.9));
+            border: 1px solid #21262d;
+            transition: all 0.3s ease;
+        }
+        
+        .metric-card:hover {
+            border-color: #2563eb;
+            transform: scale(1.02);
+        }
+        
+        .loading-spinner {
+            border: 3px solid rgba(37, 99, 235, 0.1);
+            border-top: 3px solid #2563eb;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .vulnerability-critical { border-left: 4px solid #ef4444; }
+        .vulnerability-high { border-left: 4px solid #f59e0b; }
+        .vulnerability-medium { border-left: 4px solid #3b82f6; }
+        .vulnerability-low { border-left: 4px solid #22c55e; }
+        
+        .host-progress {
+            background: rgba(37, 99, 235, 0.1);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .host-progress-bar {
+            background: linear-gradient(90deg, #22c55e, #16a34a);
+            height: 6px;
+            transition: width 0.5s ease;
+        }
+    </style>
+</head>
+<body class="bg-cyber-dark text-gray-300 min-h-screen">
+    <!-- Header -->
+    <header class="bg-cyber-card border-b border-cyber-border">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="w-10 h-10 bg-cyber-blue rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M18 8a6 6 0 01-7.743 5.743L10 14l-1 1-1 1H6v2H2v-4l4.257-4.257A6 6 0 1118 8zm-6-4a1 1 0 100 2 2 2 0 012 2 1 1 0 102 0 4 4 0 00-4-4z" clip-rule="evenodd"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-white cyber-glow">Threat Intel Dashboard</h1>
+                        <p class="text-sm text-gray-400">Advanced Network Vulnerability Scanner v3.0</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4 mt-4 lg:mt-0">
+                    <div id="connection-status" class="flex items-center space-x-2 px-3 py-1 rounded-lg bg-red-500/20 border border-red-500/30">
+                        <div class="w-2 h-2 rounded-full bg-red-400"></div>
+                        <span class="text-sm font-medium">DISCONNECTED</span>
+                    </div>
+                    <div class="px-3 py-1 text-sm font-medium text-cyber-blue bg-cyber-blue/20 border border-cyber-blue/30 rounded-lg">
+                        BUILD 2024.1
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="container mx-auto px-6 py-8">
+        <!-- Dashboard Metrics -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="metric-card p-6 rounded-xl">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-gray-400 font-medium">Total Assets</p>
+                        <p id="total-assets" class="text-2xl font-bold text-white">0</p>
+                    </div>
+                    <div class="w-12 h-12 bg-cyber-blue/20 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-cyber-blue" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="metric-card p-6 rounded-xl">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-gray-400 font-medium">Critical Vulnerabilities</p>
+                        <p id="critical-vulns" class="text-2xl font-bold text-cyber-red">0</p>
+                    </div>
+                    <div class="w-12 h-12 bg-cyber-red/20 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-cyber-red" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="metric-card p-6 rounded-xl">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-gray-400 font-medium">Network Risk Score</p>
+                        <p id="risk-score" class="text-2xl font-bold text-cyber-yellow">0<span class="text-base text-gray-400">/100</span></p>
+                    </div>
+                    <div class="w-12 h-12 bg-cyber-yellow/20 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-cyber-yellow" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M3 6a3 3 0 013-3h10a1 1 0 01.8 1.6L14.25 8l2.55 3.4A1 1 0 0116 13H6a1 1 0 00-1 1v3a1 1 0 11-2 0V6z" clip-rule="evenodd"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="metric-card p-6 rounded-xl">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-gray-400 font-medium">Last Scan</p>
+                        <p id="last-scan" class="text-sm font-bold text-white">Never</p>
+                    </div>
+                    <div class="w-12 h-12 bg-cyber-green/20 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-cyber-green" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clip-rule="evenodd"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scan Configuration -->
+        <div class="scan-card p-6 rounded-xl mb-8">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-semibold text-white">Scan Configuration</h2>
+                <div class="flex items-center space-x-3">
+                    <span class="text-sm text-gray-400">Continuous Monitoring</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="continuous-monitoring" class="sr-only peer">
+                        <div class="w-11 h-6 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyber-green"></div>
+                    </label>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                <div>
+                    <label for="network-range" class="block text-sm font-medium text-gray-400 mb-2">Target Network (CIDR)</label>
+                    <input type="text" id="network-range" 
+                           class="w-full bg-cyber-card border border-cyber-border text-white rounded-lg px-4 py-3 focus:ring-2 focus:ring-cyber-blue focus:border-transparent transition-all" 
+                           placeholder="e.g., 192.168.1.0/24" value="192.168.1.0/24">
+                </div>
+                
+                <div>
+                    <label for="scan-type" class="block text-sm font-medium text-gray-400 mb-2">Scan Type</label>
+                    <select id="scan-type" 
+                            class="w-full bg-cyber-card border border-cyber-border text-white rounded-lg px-4 py-3 focus:ring-2 focus:ring-cyber-blue focus:border-transparent">
+                        <option value="non-auth">Non-Authenticated (Perimeter)</option>
+                        <option value="auth">Authenticated (Internal)</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label for="scan-intensity" class="block text-sm font-medium text-gray-400 mb-2">Scan Intensity</label>
+                    <select id="scan-intensity" 
+                            class="w-full bg-cyber-card border border-cyber-border text-white rounded-lg px-4 py-3 focus:ring-2 focus:ring-cyber-blue focus:border-transparent">
+                        <option value="stealth">Stealth (IDS Evasion)</option>
+                        <option value="normal">Normal (Balanced)</option>
+                        <option value="aggressive">Aggressive (Fast & Deep)</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="flex flex-col sm:flex-row justify-between items-center">
+                <div class="text-sm text-gray-400 mb-4 sm:mb-0">
+                    <span class="font-medium">Estimated Duration:</span> <span id="estimated-duration">5-15 minutes</span>
+                </div>
+                <button id="start-scan-btn" 
+                        class="w-full sm:w-auto flex items-center justify-center bg-cyber-blue hover:bg-blue-600 text-white font-medium py-3 px-8 rounded-lg transition-all duration-300 shadow-lg hover:shadow-cyber-blue/25">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                    </svg>
+                    Initialize Scan
+                </button>
+            </div>
+        </div>
+
+        <!-- Scan Progress Section -->
+        <div id="scan-progress-section" class="scan-card p-6 rounded-xl mb-8 hidden">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-semibold text-white">Scan Progress</h2>
+                <button id="cancel-scan-btn" class="px-4 py-2 text-cyber-red hover:bg-cyber-red/10 border border-cyber-red/30 rounded-lg transition-all">
+                    Cancel Scan
+                </button>
+            </div>
+            
+            <!-- Overall Progress -->
+            <div class="mb-6">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm font-medium text-gray-400">Overall Progress</span>
+                    <span id="overall-percentage" class="text-sm font-medium text-white">0%</span>
+                </div>
+                <div class="w-full bg-gray-700 rounded-lg h-3 overflow-hidden">
+                    <div id="overall-progress-bar" class="progress-bar h-full rounded-lg" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between text-xs text-gray-400 mt-2">
+                    <span id="scan-status-text">Initializing scan...</span>
+                    <span id="time-remaining">Calculating...</span>
+                </div>
+            </div>
+            
+            <!-- Current Phase -->
+            <div class="bg-cyber-card/50 rounded-lg p-4 mb-6">
+                <h3 class="text-sm font-medium text-gray-400 mb-3">Current Phase</h3>
+                <div id="current-phase" class="flex items-center space-x-3">
+                    <div class="loading-spinner"></div>
+                    <div>
+                        <p class="text-white font-medium" id="phase-name">Network Discovery</p>
+                        <p class="text-sm text-gray-400" id="phase-description">Scanning network range for active hosts...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Host Progress -->
+            <div id="host-progress-container" class="space-y-3">
+                <h3 class="text-sm font-medium text-gray-400">Host Scanning Progress</h3>
+                <div id="host-progress-list" class="space-y-2 max-h-64 overflow-y-auto">
+                    <!-- Host progress items will be added here dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results-section" class="hidden">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6">
+                <h2 class="text-2xl font-semibold text-white mb-4 sm:mb-0">Scan Results</h2>
+                <div class="flex space-x-3">
+                    <button id="export-csv-btn" class="px-4 py-2 bg-cyber-green/20 text-cyber-green border border-cyber-green/30 rounded-lg hover:bg-cyber-green/30 transition-all">
+                        Export CSV
+                    </button>
+                    <button id="export-pdf-btn" class="px-4 py-2 bg-cyber-blue/20 text-cyber-blue border border-cyber-blue/30 rounded-lg hover:bg-cyber-blue/30 transition-all">
+                        Export PDF
+                    </button>
+                    <button id="new-scan-btn" class="px-4 py-2 bg-cyber-yellow/20 text-cyber-yellow border border-cyber-yellow/30 rounded-lg hover:bg-cyber-yellow/30 transition-all">
+                        New Scan
+                    </button>
+                </div>
+            </div>
+            
+            <div id="results-container" class="space-y-6">
+                <!-- Results will be populated here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let socket = null;
+        let scanInProgress = false;
+        let scanStartTime = null;
+        let progressInterval = null;
+        let hostProgressData = {};
+
+        // DOM Elements
+        const elements = {
+            startScanBtn: document.getElementById('start-scan-btn'),
+            cancelScanBtn: document.getElementById('cancel-scan-btn'),
+            newScanBtn: document.getElementById('new-scan-btn'),
+            connectionStatus: document.getElementById('connection-status'),
+            scanProgressSection: document.getElementById('scan-progress-section'),
+            resultsSection: document.getElementById('results-section'),
+            overallProgressBar: document.getElementById('overall-progress-bar'),
+            overallPercentage: document.getElementById('overall-percentage'),
+            scanStatusText: document.getElementById('scan-status-text'),
+            timeRemaining: document.getElementById('time-remaining'),
+            phaseName: document.getElementById('phase-name'),
+            phaseDescription: document.getElementById('phase-description'),
+            hostProgressList: document.getElementById('host-progress-list'),
+            resultsContainer: document.getElementById('results-container'),
+            totalAssets: document.getElementById('total-assets'),
+            criticalVulns: document.getElementById('critical-vulns'),
+            riskScore: document.getElementById('risk-score'),
+            lastScan: document.getElementById('last-scan')
+        };
+
+        // WebSocket connection
+        function initializeWebSocket() {
+            try {
+                socket = io('http://127.0.0.1:5000');
+                
+                socket.on('connect', () => {
+                    console.log('Connected to backend server');
+                    updateConnectionStatus(true);
+                });
+
+                socket.on('disconnect', () => {
+                    console.log('Disconnected from backend server');
+                    updateConnectionStatus(false);
+                });
+
+                socket.on('scan_progress', (data) => {
+                    updateScanProgress(data);
+                });
+
+                socket.on('host_progress', (data) => {
+                    updateHostProgress(data);
+                });
+
+                socket.on('scan_phase', (data) => {
+                    updateScanPhase(data);
+                });
+
+                socket.on('scan_complete', (data) => {
+                    completeScan(data);
+                });
+
+                socket.on('scan_error', (data) => {
+                    handleScanError(data);
+                });
+
+            } catch (error) {
+                console.error('Failed to initialize WebSocket:', error);
+                // Fallback to simulation mode
+                simulateConnection();
+            }
+        }
+
+        function simulateConnection() {
+            console.log('Running in simulation mode');
+            setTimeout(() => updateConnectionStatus(true), 1000);
+        }
+
+        function updateConnectionStatus(connected) {
+            if (connected) {
+                elements.connectionStatus.innerHTML = `
+                    <div class="w-2 h-2 rounded-full bg-cyber-green status-connected"></div>
+                    <span class="text-sm font-medium text-cyber-green">CONNECTED</span>
+                `;
+                elements.connectionStatus.className = 'flex items-center space-x-2 px-3 py-1 rounded-lg bg-cyber-green/20 border border-cyber-green/30';
+            } else {
+                elements.connectionStatus.innerHTML = `
+                    <div class="w-2 h-2 rounded-full bg-cyber-red"></div>
+                    <span class="text-sm font-medium text-cyber-red">DISCONNECTED</span>
+                `;
+                elements.connectionStatus.className = 'flex items-center space-x-2 px-3 py-1 rounded-lg bg-cyber-red/20 border border-cyber-red/30';
+            }
+        }
+
+        function startScan() {
+            if (scanInProgress) return;
+
+            const networkRange = document.getElementById('network-range').value;
+            const scanType = document.getElementById('scan-type').value;
+            const scanIntensity = document.getElementById('scan-intensity').value;
+
+            if (!networkRange.trim()) {
+                alert('Please enter a target network range');
+                return;
+            }
+
+            scanInProgress = true;
+            scanStartTime = Date.now();
+            
+            // Show progress section
+            elements.scanProgressSection.classList.remove('hidden');
+            elements.resultsSection.classList.add('hidden');
+            
+            // Reset progress
+            resetProgress();
+            
+            // Disable start button
+            elements.startScanBtn.disabled = true;
+            elements.startScanBtn.innerHTML = `
+                <div class="loading-spinner w-5 h-5 mr-2"></div>
+                Scanning...
+            `;
+
+            if (socket && socket.connected) {
+                // Send scan request via WebSocket
+                socket.emit('start_scan', {
+                    network: networkRange,
+                    scan_type: scanType,
+                    scan_intensity: scanIntensity
+                });
+            } else {
+                // Fallback to simulation
+                simulateScan(networkRange, scanType, scanIntensity);
+            }
+        }
+
+        function simulateScan(networkRange, scanType, scanIntensity) {
+            console.log('Running simulated scan');
+            
+            const phases = [
+                { name: 'Network Discovery', description: 'Scanning network range for active hosts...', duration: 3000 },
+                { name: 'Port Scanning', description: 'Analyzing open ports and services...', duration: 5000 },
+                { name: 'Service Detection', description: 'Identifying running services and versions...', duration: 4000 },
+                { name: 'Vulnerability Analysis', description: 'Cross-referencing with CVE database...', duration: 6000 },
+                { name: 'Report Generation', description: 'Compiling security assessment...', duration: 2000 }
+            ];
+
+            let currentPhase = 0;
+            let overallProgress = 0;
+            const totalDuration = phases.reduce((sum, phase) => sum + phase.duration, 0);
+            
+            // Simulate host discovery
+            const mockHosts = ['192.168.1.1', '192.168.1.10', '192.168.1.20', '192.168.1.50', '192.168.1.100'];
+            mockHosts.forEach((host, index) => {
+                setTimeout(() => {
+                    updateHostProgress({
+                        host: host,
+                        status: 'discovered',
+                        progress: 0
+                    });
+                }, 500 + index * 200);
+            });
+
+            function runPhase() {
+                if (currentPhase >= phases.length) {
+                    // Scan complete
+                    setTimeout(() => {
+                        completeScan(generateMockResults(networkRange));
+                    }, 500);
+                    return;
+                }
+
+                const phase = phases[currentPhase];
+                updateScanPhase({
+                    phase: phase.name,
+                    description: phase.description
+                });
+
+                // Simulate progress within this phase
+                let phaseProgress = 0;
+                const phaseInterval = setInterval(() => {
+                    phaseProgress += Math.random() * 15;
+                    if (phaseProgress > 100) phaseProgress = 100;
+
+                    // Calculate overall progress
+                    const completedPhases = currentPhase / phases.length * 100;
+                    const currentPhaseContribution = (phaseProgress / 100) * (100 / phases.length);
+                    overallProgress = completedPhases + currentPhaseContribution;
+
+                    updateScanProgress({
+                        percent: overallProgress,
+                        phase: phase.name,
+                        elapsed: Math.floor((Date.now() - scanStartTime) / 1000)
+                    });
+
+                    // Update host progress during port scanning
+                    if (phase.name === 'Port Scanning') {
+                        mockHosts.forEach(host => {
+                            updateHostProgress({
+                                host: host,
+                                status: 'scanning',
+                                progress: phaseProgress
+                            });
+                        });
+                    }
+
+                    if (phaseProgress >= 100) {
+                        clearInterval(phaseInterval);
+                        currentPhase++;
+                        setTimeout(runPhase, 300);
+                    }
+                }, 200);
+            }
+
+            runPhase();
+        }
+
+        function updateScanProgress(data) {
+            const percent = Math.min(100, Math.max(0, data.percent));
+            elements.overallProgressBar.style.width = `${percent}%`;
+            elements.overallPercentage.textContent = `${Math.round(percent)}%`;
+            
+            if (data.status) {
+                elements.scanStatusText.textContent = data.status;
+            }
+
+            // Calculate time remaining
+            if (scanStartTime && percent > 5) {
+                const elapsed = (Date.now() - scanStartTime) / 1000;
+                const estimated = (elapsed / (percent / 100)) - elapsed;
+                const minutes = Math.floor(estimated / 60);
+                const seconds = Math.floor(estimated % 60);
+                elements.timeRemaining.textContent = `~${minutes}m ${seconds}s remaining`;
+            }
+        }
+
+        function updateHostProgress(data) {
+            const hostId = `host-${data.host.replace(/\./g, '-')}`;
+            let hostElement = document.getElementById(hostId);
+            
+            if (!hostElement) {
+                hostElement = document.createElement('div');
+                hostElement.id = hostId;
+                hostElement.className = 'bg-cyber-card/30 rounded-lg p-3 border border-cyber-border/50';
+                elements.hostProgressList.appendChild(hostElement);
+            }
+
+            const statusColor = {
+                'discovered': 'text-cyber-blue',
+                'scanning': 'text-cyber-yellow',
+                'completed': 'text-cyber-green',
+                'error': 'text-cyber-red'
+            }[data.status] || 'text-gray-400';
+
+            const progress = data.progress || 0;
+            
+            hostElement.innerHTML = `
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-medium text-white">${data.host}</span>
+                    <span class="text-xs ${statusColor} font-medium">${data.status.toUpperCase()}</span>
+                </div>
+                <div class="host-progress">
+                    <div class="host-progress-bar" style="width: ${progress}%"></div>
+                </div>
+                <div class="text-xs text-gray-400 mt-1">${Math.round(progress)}% complete</div>
+            `;
+        }
+
+        function updateScanPhase(data) {
+            elements.phaseName.textContent = data.phase;
+            elements.phaseDescription.textContent = data.description;
+        }
+
+        function resetProgress() {
+            elements.overallProgressBar.style.width = '0%';
+            elements.overallPercentage.textContent = '0%';
+            elements.scanStatusText.textContent = 'Initializing scan...';
+            elements.timeRemaining.textContent = 'Calculating...';
+            elements.hostProgressList.innerHTML = '';
+            hostProgressData = {};
+        }
+
+        function completeScan(data) {
+            scanInProgress = false;
+            
+            // Hide progress section
+            elements.scanProgressSection.classList.add('hidden');
+            
+            // Show results section
+            elements.resultsSection.classList.remove('hidden');
+            
+            // Reset start button
+            elements.startScanBtn.disabled = false;
+            elements.startScanBtn.innerHTML = `
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                </svg>
+                Initialize Scan
+            `;
+            
+            // Update dashboard metrics
+            updateDashboardMetrics(data);
+            
+            // Display results
+            displayScanResults(data);
+        }
+
+        function handleScanError(data) {
+            scanInProgress = false;
+            alert(`Scan Error: ${data.error}`);
+            
+            // Hide progress section
+            elements.scanProgressSection.classList.add('hidden');
+            
+            // Reset start button
+            elements.startScanBtn.disabled = false;
+            elements.startScanBtn.innerHTML = `
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                </svg>
+                Initialize Scan
+            `;
+        }
+
+        function cancelScan() {
+            if (socket && socket.connected) {
+                socket.emit('cancel_scan');
+            }
+            
+            scanInProgress = false;
+            elements.scanProgressSection.classList.add('hidden');
+            
+            // Reset start button
+            elements.startScanBtn.disabled = false;
+            elements.startScanBtn.innerHTML = `
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                </svg>
+                Initialize Scan
+            `;
+        }
+
+        function updateDashboardMetrics(scanData) {
+            const totalAssets = scanData.length;
+            let criticalVulns = 0;
+            let totalRiskScore = 0;
+
+            scanData.forEach(host => {
+                if (host.tcp_ports) {
+                    host.tcp_ports.forEach(port => {
+                        if (port.cves) {
+                            criticalVulns += port.cves.filter(cve => 
+                                cve.severity && cve.severity.toUpperCase() === 'CRITICAL'
+                            ).length;
+                        }
+                    });
+                }
+                totalRiskScore += host.riskScore || 0;
+            });
+
+            const avgRiskScore = totalAssets > 0 ? (totalRiskScore / totalAssets).toFixed(1) : 0;
+            
+            elements.totalAssets.textContent = totalAssets;
+            elements.criticalVulns.textContent = criticalVulns;
+            elements.riskScore.innerHTML = `${avgRiskScore}<span class="text-base text-gray-400">/100</span>`;
+            elements.lastScan.textContent = new Date().toLocaleString();
+        }
+
+        function displayScanResults(scanData) {
+            elements.resultsContainer.innerHTML = '';
+
+            if (!scanData || scanData.length === 0) {
+                elements.resultsContainer.innerHTML = `
+                    <div class="scan-card p-8 rounded-xl text-center">
+                        <div class="w-16 h-16 bg-cyber-yellow/20 rounded-lg flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8 text-cyber-yellow" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
+                            </svg>
+                        </div>
+                        <h3 class="text-xl font-semibold text-white mb-2">No Hosts Discovered</h3>
+                        <p class="text-gray-400">No active hosts found in the specified network range. Please verify the network configuration.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            scanData.forEach(host => {
+                const hostCard = createHostCard(host);
+                elements.resultsContainer.appendChild(hostCard);
+            });
+        }
+
+        function createHostCard(host) {
+            const hostElement = document.createElement('div');
+            hostElement.className = 'scan-card p-6 rounded-xl';
+            
+            const riskLevel = getRiskLevel(host.riskScore || 0);
+            const riskColor = getRiskColor(riskLevel);
+            
+            let vulnerabilitiesHtml = '';
+            let totalVulns = 0;
+            
+            if (host.tcp_ports && host.tcp_ports.length > 0) {
+                host.tcp_ports.forEach(port => {
+                    if (port.cves && port.cves.length > 0) {
+                        totalVulns += port.cves.length;
+                        port.cves.forEach(cve => {
+                            const severityClass = `vulnerability-${cve.severity ? cve.severity.toLowerCase() : 'low'}`;
+                            vulnerabilitiesHtml += `
+                                <div class="bg-cyber-card/50 rounded-lg p-4 ${severityClass}">
+                                    <div class="flex justify-between items-start mb-2">
+                                        <h4 class="font-medium text-white">${cve.id || 'Unknown CVE'}</h4>
+                                        <span class="text-xs px-2 py-1 rounded-full ${getSeverityClass(cve.severity)}">
+                                            ${cve.severity || 'Unknown'}
+                                        </span>
+                                    </div>
+                                    <p class="text-sm text-gray-400 mb-2">${cve.description || 'No description available'}</p>
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-xs text-gray-500">Score: ${cve.score || 'N/A'}</span>
+                                        <span class="text-xs text-gray-500">Port: ${port.port}</span>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                    }
+                });
+            }
+
+            hostElement.innerHTML = `
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-4">
+                    <div class="flex items-center space-x-4">
+                        <div class="w-12 h-12 ${riskColor.bg} rounded-lg flex items-center justify-center">
+                            <svg class="w-6 h-6 ${riskColor.text}" fill="currentColor" viewBox="0 0 20 20">
+                                <path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-semibold text-white">${host.host}</h3>
+                            <p class="text-sm text-gray-400">${host.state === 'up' ? 'Online' : 'Offline'} • ${host.mac || 'MAC Unknown'}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-4 mt-4 lg:mt-0">
+                        <div class="text-right">
+                            <p class="text-sm text-gray-400">Risk Score</p>
+                            <p class="text-lg font-bold ${riskColor.text}">${host.riskScore || 0}/100</p>
+                        </div>
+                        <span class="px-3 py-1 rounded-full text-xs font-medium ${riskColor.badge}">
+                            ${riskLevel}
+                        </span>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div>
+                        <h4 class="text-sm font-medium text-gray-400 mb-3">System Information</h4>
+                        <div class="space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-500">Operating System:</span>
+                                <span class="text-sm text-white">${getOSInfo(host.os_matches)}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-500">Open Ports:</span>
+                                <span class="text-sm text-white">${host.tcp_ports ? host.tcp_ports.length : 0}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-500">Vulnerabilities:</span>
+                                <span class="text-sm ${totalVulns > 0 ? 'text-cyber-red' : 'text-cyber-green'}">${totalVulns}</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h4 class="text-sm font-medium text-gray-400 mb-3">Port Services</h4>
+                        <div class="space-y-1 max-h-32 overflow-y-auto">
+                            ${host.tcp_ports && host.tcp_ports.length > 0 ? 
+                                host.tcp_ports.map(port => `
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-500">${port.port}/${port.name || 'unknown'}</span>
+                                        <span class="text-white">${port.product || 'Unknown'}</span>
+                                    </div>
+                                `).join('') : 
+                                '<span class="text-sm text-gray-500">No open ports detected</span>'
+                            }
+                        </div>
+                    </div>
+                </div>
+                
+                ${vulnerabilitiesHtml ? `
+                    <div>
+                        <h4 class="text-sm font-medium text-gray-400 mb-3">Security Vulnerabilities</h4>
+                        <div class="space-y-3 max-h-64 overflow-y-auto">
+                            ${vulnerabilitiesHtml}
+                        </div>
+                    </div>
+                ` : `
+                    <div class="bg-cyber-green/10 border border-cyber-green/30 rounded-lg p-4 text-center">
+                        <svg class="w-8 h-8 text-cyber-green mx-auto mb-2" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>
+                        </svg>
+                        <p class="text-cyber-green font-medium">No vulnerabilities detected</p>
+                        <p class="text-sm text-gray-400 mt-1">This host appears to be secure based on current scan results</p>
+                    </div>
+                `}
+            `;
+            
+            return hostElement;
+        }
+
+        function getRiskLevel(score) {
+            if (score >= 80) return 'Critical';
+            if (score >= 60) return 'High';
+            if (score >= 40) return 'Medium';
+            if (score >= 20) return 'Low';
+            return 'Minimal';
+        }
+
+        function getRiskColor(level) {
+            const colors = {
+                'Critical': { bg: 'bg-cyber-red/20', text: 'text-cyber-red', badge: 'bg-cyber-red/20 text-cyber-red border border-cyber-red/30' },
+                'High': { bg: 'bg-orange-500/20', text: 'text-orange-400', badge: 'bg-orange-500/20 text-orange-400 border border-orange-500/30' },
+                'Medium': { bg: 'bg-cyber-yellow/20', text: 'text-cyber-yellow', badge: 'bg-cyber-yellow/20 text-cyber-yellow border border-cyber-yellow/30' },
+                'Low': { bg: 'bg-cyber-blue/20', text: 'text-cyber-blue', badge: 'bg-cyber-blue/20 text-cyber-blue border border-cyber-blue/30' },
+                'Minimal': { bg: 'bg-cyber-green/20', text: 'text-cyber-green', badge: 'bg-cyber-green/20 text-cyber-green border border-cyber-green/30' }
+            };
+            return colors[level] || colors['Minimal'];
+        }
+
+        function getSeverityClass(severity) {
+            const classes = {
+                'CRITICAL': 'bg-cyber-red/20 text-cyber-red',
+                'HIGH': 'bg-orange-500/20 text-orange-400',
+                'MEDIUM': 'bg-cyber-yellow/20 text-cyber-yellow',
+                'LOW': 'bg-cyber-green/20 text-cyber-green'
+            };
+            return classes[severity?.toUpperCase()] || 'bg-gray-500/20 text-gray-400';
+        }
+
+        function getOSInfo(osMatches) {
+            if (!osMatches || osMatches.length === 0) return 'Unknown';
+            return osMatches[0].name || 'Unknown';
+        }
+
+        function generateMockResults(networkRange) {
+            const baseIP = networkRange.split('/')[0].split('.').slice(0, 3).join('.');
+            const mockHosts = [
+                {
+                    host: `${baseIP}.1`,
+                    mac: '00:11:22:33:44:55',
+                    state: 'up',
+                    os_matches: [{ name: 'Linux 3.2 - 4.9' }],
+                    riskScore: 85,
+                    tcp_ports: [
+                        {
+                            port: 22,
+                            state: 'open',
+                            name: 'ssh',
+                            product: 'OpenSSH',
+                            version: '7.4',
+                            cves: [
+                                {
+                                    id: 'CVE-2018-15473',
+                                    score: 5.3,
+                                    severity: 'MEDIUM',
+                                    description: 'OpenSSH through 7.7 is prone to a user enumeration vulnerability due to not delaying bailout for an invalid authenticating user until after the packet containing the request has been fully parsed.'
+                                }
+                            ]
+                        },
+                        {
+                            port: 80,
+                            state: 'open',
+                            name: 'http',
+                            product: 'Apache httpd',
+                            version: '2.4.29',
+                            cves: [
+                                {
+                                    id: 'CVE-2019-0197',
+                                    score: 9.8,
+                                    severity: 'CRITICAL',
+                                    description: 'A vulnerability was found in Apache HTTP Server 2.4.34 to 2.4.38. When HTTP/2 was enabled for a http: host or H2Upgrade was enabled for h2 on a https: host, an Upgrade request from http/1.1 to http/2 that was not the first request on a connection could lead to a misconfiguration and crash.'
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    host: `${baseIP}.10`,
+                    mac: '00:22:33:44:55:66',
+                    state: 'up',
+                    os_matches: [{ name: 'Windows 10' }],
+                    riskScore: 45,
+                    tcp_ports: [
+                        {
+                            port: 3389,
+                            state: 'open',
+                            name: 'ms-wbt-server',
+                            product: 'Microsoft Terminal Services',
+                            version: '10.0',
+                            cves: []
+                        }
+                    ]
+                },
+                {
+                    host: `${baseIP}.20`,
+                    mac: '00:33:44:55:66:77',
+                    state: 'up',
+                    os_matches: [{ name: 'Linux 4.15' }],
+                    riskScore: 15,
+                    tcp_ports: [
+                        {
+                            port: 443,
+                            state: 'open',
+                            name: 'https',
+                            product: 'nginx',
+                            version: '1.18.0',
+                            cves: []
+                        }
+                    ]
+                }
+            ];
+            
+            return mockHosts;
+        }
+
+        // Event listeners
+        elements.startScanBtn.addEventListener('click', startScan);
+        elements.cancelScanBtn.addEventListener('click', cancelScan);
+        elements.newScanBtn.addEventListener('click', () => {
+            elements.resultsSection.classList.add('hidden');
+            elements.scanProgressSection.classList.add('hidden');
+        });
+
+        // Export functionality
+        document.getElementById('export-csv-btn').addEventListener('click', () => {
+            // TODO: Implement CSV export
+            alert('CSV export functionality to be implemented');
+        });
+
+        document.getElementById('export-pdf-btn').addEventListener('click', () => {
+            // TODO: Implement PDF export
+            alert('PDF export functionality to be implemented');
+        });
+
+        // Initialize application
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeWebSocket();
+        });
+    </script>
+</body>
+</html>
+#!/usr/bin/env python3
+"""
+Enhanced Network Vulnerability Scanner Backend
+VERSION 3.0 - Real-time progress tracking with proper nmap integration
+
+This backend provides real-time scanning progress with proper WebSocket updates,
+host-by-host progress tracking, and phase-based scanning with accurate percentage updates.
+"""
+
+from flask import Flask
+from flask_socketio import SocketIO, emit
+from flask_cors import CORS
+import nmap
+import nvdlib
+import threading
+import time
+import json
+import subprocess
+import re
+from collections import defaultdict
+
+# Configuration
+NVD_API_KEY = None  # Add your NVD API key here for better rate limits
+SCAN_TIMEOUT = 300  # 5 minutes timeout for scans
+
+# Flask & SocketIO App
+app = Flask(__name__)
+app.config['SECRET_KEY'] = 'cybersec_scanner_2024_change_in_production'
+CORS(app)
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
+
+# Global scan state
+scan_state = {
+    'in_progress': False,
+    'thread': None,
+    'start_time': None,
+    'phase': 'idle',
+    'total_hosts': 0,
+    'completed_hosts': 0,
+    'current_host': None
+}
+
+def calculate_risk_score(cves, port_count=0):
+    """Enhanced risk scoring based on CVE severity and exposure"""
+    if not cves:
+        base_score = min(20 + (port_count * 2), 40)  # Base score for exposure
+        return base_score
+    
+    severity_weights = {
+        'CRITICAL': 25,
+        'HIGH': 15,
+        'MEDIUM': 8,
+        'LOW': 3
+    }
+    
+    total_score = sum(
+        severity_weights.get(cve.get('severity', 'LOW').upper(), 3) 
+        for cve in cves
+    )
+    
+    # Add exposure penalty
+    exposure_penalty = min(port_count * 2, 20)
+    final_score = min(25 + total_score + exposure_penalty, 100)
+    
+    return final_score
+
+def emit_progress(percent, status, phase=None):
+    """Emit progress update to frontend"""
+    data = {
+        'percent': min(100, max(0, percent)),
+        'status': status,
+        'elapsed': int(time.time() - scan_state['start_time']) if scan_state['start_time'] else 0
+    }
+    if phase:
+        data['phase'] = phase
+    
+    socketio.emit('scan_progress', data)
+    print(f"Progress: {percent:.1f}% - {status}")
+
+def emit_host_progress(host, status, progress=0):
+    """Emit individual host progress"""
+    socketio.emit('host_progress', {
+        'host': host,
+        'status': status,
+        'progress': progress
+    })
+
+def emit_phase_change(phase_name, description):
+    """Emit scan phase change"""
+    scan_state['phase'] = phase_name
+    socketio.emit('scan_phase', {
+        'phase': phase_name,
+        'description': description
+    })
+    print(f"Phase: {phase_name} - {description}")
+
+def discover_hosts(network_range):
+    """Discover active hosts in the network range"""
+    emit_phase_change("Network Discovery", "Scanning network range for active hosts...")
+    
+    try:
+        # Use nmap for host discovery
+        nm = nmap.PortScanner()
+        
+        # Ping scan to discover hosts
+        print(f"Discovering hosts in {network_range}")
+        nm.scan(hosts=network_range, arguments='-sn')  # Ping scan
+        
+        discovered_hosts = []
+        for host in nm.all_hosts():
+            if nm[host].state() == 'up':
+                discovered_hosts.append(host)
+                emit_host_progress(host, 'discovered', 0)
+                print(f"Discovered host: {host}")
+        
+        scan_state['total_hosts'] = len(discovered_hosts)
+        emit_progress(15, f"Discovered {len(discovered_hosts)} active hosts")
+        
+        return discovered_hosts
+        
+    except Exception as e:
+        print(f"Error in host discovery: {e}")
+        return []
+
+def scan_host_ports(host, scan_intensity='normal'):
+    """Scan ports on a specific host with progress tracking"""
+    try:
+        nm = nmap.PortScanner()
+        
+        # Define scan arguments based on intensity
+        scan_args = {
+            'stealth': '-sS -T2 -f',  # Stealth scan
+            'normal': '-sV -T3',      # Normal scan with version detection
+            'aggressive': '-sV -O -T4 --script=vuln'  # Aggressive scan
+        }.get(scan_intensity, '-sV -T3')
+        
+        print(f"Scanning {host} with args: {scan_args}")
+        emit_host_progress(host, 'scanning', 10)
+        
+        # Perform the scan
+        nm.scan(host, arguments=scan_args)
+        
+        if host not in nm.all_hosts():
+            emit_host_progress(host, 'error', 0)
+            return None
+            
+        host_data = nm[host]
+        emit_host_progress(host, 'scanning', 50)
+        
+        # Process scan results
+        result = {
+            'host': host,
+            'mac': host_data['addresses'].get('mac', 'N/A'),
+            'state': host_data.state(),
+            'os_matches': host_data.get('osmatch', []),
+            'tcp_ports': [],
+            'riskScore': 0
+        }
+        
+        # Process TCP ports
+        tcp_ports = []
+        if 'tcp' in host_data:
+            for port in host_data['tcp']:
+                port_info = host_data['tcp'][port]
+                port_data = {
+                    'port': port,
+                    'state': port_info['state'],
+                    'name': port_info.get('name', 'unknown'),
+                    'product': port_info.get('product', ''),
+                    'version': port_info.get('version', ''),
+                    'cves': []
+                }
+                tcp_ports.append(port_data)
+        
+        result['tcp_ports'] = tcp_ports
+        emit_host_progress(host, 'scanning', 75)
+        
+        return result
+        
+    except Exception as e:
+        print(f"Error scanning host {host}: {e}")
+        emit_host_progress(host, 'error', 0)
+        return None
+
+def analyze_vulnerabilities(host_data):
+    """Analyze vulnerabilities for discovered services"""
+    if not host_data or not host_data.get('tcp_ports'):
+        return host_data
+    
+    all_cves = []
+    
+    for port in host_data['tcp_ports']:
+        product = port.get('product', '').strip()
+        version = port.get('version', '').strip()
+        
+        if not product:
+            continue
+            
+        print(f"Analyzing {product} {version} on port {port['port']}")
+        
+        try:
+            # Search for CVEs
+            search_term = f"{product} {version}" if version else product
+            cve_results = nvdlib.searchCVE(
+                keywordSearch=search_term,
+                limit=5,  # Limit to avoid API rate limits
+                key=NVD_API_KEY
+            )
+            
+            port_cves = []
+            for cve in cve_results:
+                try:
+                    # Extract CVSS data
+                    cvss_v3 = None
+                    if hasattr(cve, 'metrics') and cve.metrics:
+                        if hasattr(cve.metrics, 'cvssMetricV31') and cve.metrics.cvssMetricV31:
+                            cvss_v3 = cve.metrics.cvssMetricV31[0]
+                        elif hasattr(cve.metrics, 'cvssMetricV30') and cve.metrics.cvssMetricV30:
+                            cvss_v3 = cve.metrics.cvssMetricV30[0]
+                    
+                    cve_entry = {
+                        'id': cve.id,
+                        'score': cvss_v3.cvssData.baseScore if cvss_v3 else 'N/A',
+                        'severity': cvss_v3.cvssData.baseSeverity if cvss_v3 else 'UNKNOWN',
+                        'description': cve.descriptions[0].value if cve.descriptions else 'No description available',
+                        'remediation': 'Check vendor advisories and apply security patches.'
+                    }
+                    
+                    port_cves.append(cve_entry)
+                    all_cves.append(cve_entry)
+                    
+                except Exception as cve_error:
+                    print(f"Error processing CVE {cve.id}: {cve_error}")
+                    continue
+            
+            port['cves'] = port_cves
+            
+        except Exception as e:
+            print(f"Error looking up CVEs for {product}: {e}")
+            port['cves'] = []
+    
+    # Calculate risk score
+    host_data['riskScore'] = calculate_risk_score(all_cves, len(host_data['tcp_ports']))
+    
+    return host_data
+
+def run_comprehensive_scan(network, scan_type, scan_intensity):
+    """Main scanning function with real-time progress"""
+    global scan_state
+    
+    try:
+        scan_state['in_progress'] = True
+        scan_state['start_time'] = time.time()
+        scan_state['completed_hosts'] = 0
+        
+        # Phase 1: Network Discovery (0-20%)
+        emit_progress(5, "Initializing network discovery...")
+        discovered_hosts = discover_hosts(network)
+        
+        if not discovered_hosts:
+            raise Exception("No active hosts found in the specified network range")
+        
+        emit_progress(20, f"Discovery complete. Found {len(discovered_hosts)} hosts")
+        
+        # Phase 2: Port Scanning (20-70%)
+        emit_phase_change("Port Scanning", "Analyzing open ports and services...")
+        
+        scan_results = []
+        port_scan_progress = 0
+        port_scan_weight = 50  # 50% of total progress for port scanning
+        
+        for i, host in enumerate(discovered_hosts):
+            scan_state['current_host'] = host
+            
+            # Scan this host
+            host_result = scan_host_ports(host, scan_intensity)
+            
+            if host_result:
+                scan_results.append(host_result)
+                emit_host_progress(host, 'completed', 100)
+            else:
+                emit_host_progress(host, 'error', 0)
+            
+            # Update overall progress
+            scan_state['completed_hosts'] = i + 1
+            port_scan_progress = ((i + 1) / len(discovered_hosts)) * port_scan_weight
+            overall_progress = 20 + port_scan_progress
+            
+            emit_progress(
+                overall_progress,
+                f"Scanned {i + 1}/{len(discovered_hosts)} hosts"
+            )
+        
+        # Phase 3: Vulnerability Analysis (70-90%)
+        emit_phase_change("Vulnerability Analysis", "Cross-referencing with CVE database...")
+        
+        vuln_progress = 0
+        vuln_weight = 20  # 20% for vulnerability analysis
+        
+        for i, host_data in enumerate(scan_results):
+            if not scan_state['in_progress']:  # Check for cancellation
+                break
+                
+            analyzed_host = analyze_vulnerabilities(host_data)
+            scan_results[i] = analyzed_host
+            
+            vuln_progress = ((i + 1) / len(scan_results)) * vuln_weight
+            overall_progress = 70 + vuln_progress
+            
+            emit_progress(
+                overall_progress,
+                f"Analyzed vulnerabilities for {i + 1}/{len(scan_results)} hosts"
+            )
+        
+        # Phase 4: Report Generation (90-100%)
+        emit_phase_change("Report Generation", "Compiling security assessment...")
+        emit_progress(95, "Generating final report...")
+        
+        time.sleep(1)  # Brief pause for report generation
+        
+        emit_progress(100, "Scan completed successfully")
+        
+        # Send final results
+        socketio.emit('scan_complete', scan_results)
+        
+    except Exception as e:
+        print(f"Scan error: {e}")
+        socketio.emit('scan_error', {'error': str(e)})
+    
+    finally:
+        scan_state['in_progress'] = False
+        scan_state['current_host'] = None
+        scan_state['phase'] = 'idle'
+
+@socketio.on('connect')
+def handle_connect():
+    print('Client connected')
+    emit('connection_status', {'connected': True})
+
+@socketio.on('disconnect')
+def handle_disconnect():
+    print('Client disconnected')
+
+@socketio.on('start_scan')
+def handle_start_scan(data):
+    """Handle scan start request"""
+    if scan_state['in_progress']:
+        emit('scan_error', {'error': 'A scan is already in progress'})
+        return
+    
+    network = data.get('network')
+    scan_type = data.get('scan_type', 'non-auth')
+    scan_intensity = data.get('scan_intensity', 'normal')
+    
+    if not network:
+        emit('scan_error', {'error': 'Network range is required'})
+        return
+    
+    # Validate network format
+    if not re.match(r'^\d+\.\d+\.\d+\.\d+/\d+$', network):
+        emit('scan_error', {'error': 'Invalid network format. Use CIDR notation (e.g., 192.168.1.0/24)'})
+        return
+    
+    print(f"Starting scan: {network} ({scan_type}, {scan_intensity})")
+    
+    # Start scan in background thread
+    scan_thread = threading.Thread(
+        target=run_comprehensive_scan,
+        args=(network, scan_type, scan_intensity),
+        daemon=True
+    )
+    
+    scan_state['thread'] = scan_thread
+    scan_thread.start()
+
+@socketio.on('cancel_scan')
+def handle_cancel_scan():
+    """Handle scan cancellation"""
+    if scan_state['in_progress']:
+        scan_state['in_progress'] = False
+        emit('scan_error', {'error': 'Scan cancelled by user'})
+        print('Scan cancelled by user')
+
+if __name__ == '__main__':
+    print("=" * 60)
+    print("Enhanced Threat Intelligence Scanner Backend v3.0")
+    print("=" * 60)
+    print("Features:")
+    print("✓ Real-time progress tracking")
+    print("✓ Host-by-host scanning updates")  
+    print("✓ Phase-based progress indication")
+    print("✓ CVE vulnerability analysis")
+    print("✓ WebSocket communication")
+    print("✓ Scan cancellation support")
+    print("=" * 60)
+    print("Server starting on http://127.0.0.1:5000")
+    print("Make sure nmap is installed on your system")
+    print("=" * 60)
+    
+    socketio.run(app, host='127.0.0.1', port=5000, debug=False)

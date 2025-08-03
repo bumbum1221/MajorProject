@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberGuard Pro - Network Vulnerability Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'cyber-dark': '#0f172a',
+                        'cyber-card': '#1e293b',
+                        'cyber-border': '#334155',
+                        'cyber-blue': '#0ea5e9',
+                        'cyber-green': '#10b981',
+                        'cyber-purple': '#8b5cf6',
+                        'cyber-red': '#ef4444',
+                        'cyber-amber': '#f59e0b'
+                    },
+                    fontFamily: {
+                        'sans': ['Inter', 'system-ui', 'sans-serif'],
+                        'mono': ['JetBrains Mono', 'Consolas', 'monospace']
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'bounce-subtle': 'bounce 2s infinite',
+                        'glow': 'glow 2s ease-in-out infinite alternate'
+                    },
+                    keyframes: {
+                        glow: {
+                            'from': { 'box-shadow': '0 0 5px #0ea5e9, 0 0 10px #0ea5e9' },
+                            'to': { 'box-shadow': '0 0 10px #0ea5e9, 0 0 20px #0ea5e9' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+        }
+        .glass-effect {
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(51, 65, 85, 0.5);
+        }
+        .scan-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        .cyber-glow {
+            box-shadow: 0 0 20px rgba(14, 165, 233, 0.3);
+        }
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .status-online { background-color: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
+        .status-offline { background-color: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
+        .status-scanning { background-color: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); animation: pulse 1s infinite; }
+    </style>
+</head>
+<body class="bg-cyber-dark text-slate-100 font-sans">
+
+    <!-- Header -->
+    <header class="glass-effect border-b border-cyber-border sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-shield-alt text-2xl text-cyber-blue"></i>
+                        <div>
+                            <h1 class="text-xl font-bold text-white">CyberGuard Pro</h1>
+                            <p class="text-xs text-slate-400">Network Vulnerability Scanner</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <div id="websocket-status" class="flex items-center text-sm">
+                        <span class="status-indicator status-offline"></span>
+                        <span class="text-slate-300">Disconnected</span>
+                    </div>
+                    <div class="px-3 py-1 bg-cyber-blue/20 border border-cyber-blue/30 rounded-full text-xs font-mono text-cyber-blue">
+                        v3.0.1-PRODUCTION
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Dashboard Overview -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- Total Assets -->
+            <div class="glass-effect rounded-xl p-6 hover:border-cyber-blue transition-all duration-300">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-slate-400 text-sm font-medium">Total Assets</p>
+                        <p id="total-assets" class="text-2xl font-bold text-white mt-1">0</p>
+                    </div>
+                    <div class="p-3 bg-cyber-blue/20 rounded-lg">
+                        <i class="fas fa-network-wired text-cyber-blue text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-sm">
+                    <i class="fas fa-arrow-up text-cyber-green mr-1"></i>
+                    <span class="text-cyber-green">+2.3%</span>
+                    <span class="text-slate-400 ml-1">from last scan</span>
+                </div>
+            </div>
+
+            <!-- Critical Vulnerabilities -->
+            <div class="glass-effect rounded-xl p-6 hover:border-cyber-red transition-all duration-300">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-slate-400 text-sm font-medium">Critical Vulns</p>
+                        <p id="critical-vulns" class="text-2xl font-bold text-cyber-red mt-1">0</p>
+                    </div>
+                    <div class="p-3 bg-cyber-red/20 rounded-lg">
+                        <i class="fas fa-exclamation-triangle text-cyber-red text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-sm">
+                    <i class="fas fa-arrow-down text-cyber-green mr-1"></i>
+                    <span class="text-cyber-green">-12.5%</span>
+                    <span class="text-slate-400 ml-1">remediated</span>
+                </div>
+            </div>
+
+            <!-- Risk Score -->
+            <div class="glass-effect rounded-xl p-6 hover:border-cyber-purple transition-all duration-300">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-slate-400 text-sm font-medium">Risk Score</p>
+                        <p id="risk-score" class="text-2xl font-bold text-cyber-purple mt-1">0/100</p>
+                    </div>
+                    <div class="p-3 bg-cyber-purple/20 rounded-lg">
+                        <i class="fas fa-chart-line text-cyber-purple text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 w-full bg-slate-700 rounded-full h-2">
+                    <div id="risk-progress" class="bg-cyber-purple h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Last Scan -->
+            <div class="glass-effect rounded-xl p-6 hover:border-cyber-green transition-all duration-300">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-slate-400 text-sm font-medium">Last Scan</p>
+                        <p id="last-scan" class="text-sm font-medium text-white mt-1">Never</p>
+                    </div>
+                    <div class="p-3 bg-cyber-green/20 rounded-lg">
+                        <i class="fas fa-clock text-cyber-green text-xl"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-sm">
+                    <span id="scan-status" class="text-slate-400">Ready to scan</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scan Configuration -->
+        <div class="glass-effect rounded-xl p-6 mb-8">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-semibold text-white flex items-center">
+                    <i class="fas fa-cogs text-cyber-blue mr-3"></i>
+                    Scan Configuration
+                </h2>
+                <div class="flex items-center space-x-3">
+                    <span class="text-sm text-slate-400">Advanced Mode</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="advanced-mode" class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyber-blue"></div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">
+                        <i class="fas fa-bullseye mr-2"></i>Target Network
+                    </label>
+                    <input type="text" id="network-range" 
+                           class="w-full bg-slate-800 border border-cyber-border rounded-lg px-4 py-3 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyber-blue focus:border-transparent transition-all"
+                           placeholder="192.168.1.0/24" value="192.168.1.0/24">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">
+                        <i class="fas fa-user-shield mr-2"></i>Scan Type
+                    </label>
+                    <select id="scan-type" 
+                            class="w-full bg-slate-800 border border-cyber-border rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-cyber-blue focus:border-transparent transition-all">
+                        <option value="non-auth">Non-Authenticated</option>
+                        <option value="auth">Authenticated</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">
+                        <i class="fas fa-tachometer-alt mr-2"></i>Intensity
+                    </label>
+                    <select id="scan-intensity" 
+                            class="w-full bg-slate-800 border border-cyber-border rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-cyber-blue focus:border-transparent transition-all">
+                        <option value="stealth">Stealth Mode</option>
+                        <option value="normal">Normal</option>
+                        <option value="aggressive">Aggressive</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">
+                        <i class="fas fa-eye mr-2"></i>Monitoring
+                    </label>
+                    <div class="flex items-center h-12">
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="continuous-monitoring" class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyber-green"></div>
+                            <span class="ml-3 text-sm text-slate-300">Continuous</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between mt-6 pt-6 border-t border-cyber-border">
+                <div class="flex items-center space-x-4 text-sm text-slate-400">
+                    <span><i class="fas fa-info-circle mr-1"></i>Stealth mode reduces detection risk</span>
+                    <span><i class="fas fa-clock mr-1"></i>Est. time: 5-15 minutes</span>
+                </div>
+                
+                <div class="flex items-center space-x-3">
+                    <button id="save-config" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors">
+                        <i class="fas fa-save mr-2"></i>Save Config
+                    </button>
+                    <button id="start-scan" class="px-6 py-2 bg-cyber-blue hover:bg-blue-600 text-white rounded-lg font-medium transition-all transform hover:scale-105 cyber-glow">
+                        <i class="fas fa-play mr-2"></i>Start Scan
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scan Progress -->
+        <div id="scan-progress-section" class="glass-effect rounded-xl p-6 mb-8 hidden">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-white flex items-center">
+                    <i class="fas fa-satellite-dish text-cyber-amber mr-3 scan-pulse"></i>
+                    Scanning in Progress
+                </h3>
+                <button id="stop-scan" class="px-4 py-2 bg-cyber-red hover:bg-red-600 text-white rounded-lg transition-colors">
+                    <i class="fas fa-stop mr-2"></i>Stop Scan
+                </button>
+            </div>
+            
+            <div class="mb-4">
+                <div class="flex justify-between text-sm mb-2">
+                    <span id="progress-text" class="text-slate-300">Initializing...</span>
+                    <span id="progress-percentage" class="text-cyber-blue font-mono">0%</span>
+                </div>
+                <div class="w-full bg-slate-700 rounded-full h-3">
+                    <div id="progress-bar" class="bg-gradient-to-r from-cyber-blue to-cyber-green h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div class="bg-slate-800/50 rounded-lg p-3">
+                    <span class="text-slate-400">Hosts Discovered:</span>
+                    <span id="hosts-found" class="float-right text-white font-mono">0</span>
+                </div>
+                <div class="bg-slate-800/50 rounded-lg p-3">
+                    <span class="text-slate-400">Ports Scanned:</span>
+                    <span id="ports-scanned" class="float-right text-white font-mono">0</span>
+                </div>
+                <div class="bg-slate-800/50 rounded-lg p-3">
+                    <span class="text-slate-400">Vulnerabilities:</span>
+                    <span id="vulns-found" class="float-right text-white font-mono">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results-section" class="hidden">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-semibold text-white flex items-center">
+                    <i class="fas fa-chart-bar text-cyber-green mr-3"></i>
+                    Scan Results
+                </h2>
+                <div class="flex items-center space-x-3">
+                    <button id="export-csv" class="px-4 py-2 bg-cyber-green hover:bg-green-600 text-white rounded-lg transition-colors">
+                        <i class="fas fa-file-csv mr-2"></i>Export CSV
+                    </button>
+                    <button id="export-pdf" class="px-4 py-2 bg-cyber-purple hover:bg-purple-600 text-white rounded-lg transition-colors">
+                        <i class="fas fa-file-pdf mr-2"></i>Export PDF
+                    </button>
+                    <button id="share-report" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors">
+                        <i class="fas fa-share mr-2"></i>Share
+                    </button>
+                </div>
+            </div>
+
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="glass-effect rounded-xl p-6">
+                    <h3 class="text-lg font-semibold text-white mb-4">Vulnerability Distribution</h3>
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center text-sm">
+                                <span class="w-3 h-3 bg-cyber-red rounded-full mr-2"></span>Critical
+                            </span>
+                            <span id="critical-count" class="font-mono text-cyber-red">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center text-sm">
+                                <span class="w-3 h-3 bg-cyber-amber rounded-full mr-2"></span>High
+                            </span>
+                            <span id="high-count" class="font-mono text-cyber-amber">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center text-sm">
+                                <span class="w-3 h-3 bg-yellow-500 rounded-full mr-2"></span>Medium
+                            </span>
+                            <span id="medium-count" class="font-mono text-yellow-500">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center text-sm">
+                                <span class="w-3 h-3 bg-cyber-green rounded-full mr-2"></span>Low
+                            </span>
+                            <span id="low-count" class="font-mono text-cyber-green">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-effect rounded-xl p-6">
+                    <h3 class="text-lg font-semibold text-white mb-4">Asset Types</h3>
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm"><i class="fas fa-server mr-2 text-blue-400"></i>Servers</span>
+                            <span id="servers-count" class="font-mono">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm"><i class="fas fa-desktop mr-2 text-green-400"></i>Workstations</span>
+                            <span id="workstations-count" class="font-mono">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm"><i class="fas fa-router mr-2 text-purple-400"></i>Network Devices</span>
+                            <span id="network-devices-count" class="font-mono">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm"><i class="fas fa-mobile-alt mr-2 text-yellow-400"></i>IoT Devices</span>
+                            <span id="iot-devices-count" class="font-mono">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-effect rounded-xl p-6">
+                    <h3 class="text-lg font-semibold text-white mb-4">Top Recommendations</h3>
+                    <div class="space-y-3 text-sm">
+                        <div class="flex items-start">
+                            <i class="fas fa-exclamation-triangle text-cyber-red mr-2 mt-1"></i>
+                            <span>Update Apache HTTP Server</span>
+                        </div>
+                        <div class="flex items-start">
+                            <i class="fas fa-shield-alt text-cyber-amber mr-2 mt-1"></i>
+                            <span>Enable firewall on 3 hosts</span>
+                        </div>
+                        <div class="flex items-start">
+                            <i class="fas fa-key text-yellow-500 mr-2 mt-1"></i>
+                            <span>Change default passwords</span>
+                        </div>
+                        <div class="flex items-start">
+                            <i class="fas fa-lock text-cyber-green mr-2 mt-1"></i>
+                            <span>Disable unused services</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Results Table -->
+            <div class="glass-effect rounded-xl overflow-hidden">
+                <div class="px-6 py-4 border-b border-cyber-border">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-semibold text-white">Asset Inventory</h3>
+                        <div class="flex items-center space-x-3">
+                            <input type="text" id="search-assets" placeholder="Search assets..." 
+                                   class="px-3 py-1 bg-slate-800 border border-cyber-border rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyber-blue">
+                            <select id="filter-severity" 
+                                    class="px-3 py-1 bg-slate-800 border border-cyber-border rounded-lg text-sm text-white focus:outline-none focus:ring-1 focus:ring-cyber-blue">
+                                <option value="">All Severities</option>
+                                <option value="critical">Critical</option>
+                                <option value="high">High</option>
+                                <option value="medium">Medium</option>
+                                <option value="low">Low</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead class="bg-slate-800/50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">Host</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">OS</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">Open Ports</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">Vulnerabilities</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">Risk Score</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="results-table-body" class="divide-y divide-cyber-border">
+                            <!-- Results will be populated here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- WebSocket Connection Indicator -->
+    <div id="connection-toast" class="fixed bottom-4 right-4 px-4 py-2 rounded-lg shadow-lg transform translate-y-full transition-transform duration-300">
+        <div class="flex items-center space-x-2">
+            <i class="fas fa-wifi"></i>
+            <span id="connection-message">Connecting...</span>
+        </div>
+    </div>
+
+    <script>
+        // Global state management
+        const AppState = {
+            isScanning: false,
+            scanResults: [],
+            websocketConnected: false,
+            scanProgress: 0
+        };
+
+        // WebSocket connection simulation (replace with actual WebSocket URL)
+        class WebSocketManager {
+            constructor() {
+                this.socket = null;
+                this.reconnectAttempts = 0;
+                this.maxReconnectAttempts = 5;
+                this.connect();
+            }
+
+            connect() {
+                try {
+                    // In production, replace with actual WebSocket server
+                    // this.socket = new WebSocket('ws://localhost:5000');
+                    
+                    // Simulate connection for demo
+                    setTimeout(() => {
+                        this.onConnect();
+                    }, 1000);
+                } catch (error) {
+                    this.onError(error);
+                }
+            }
+
+            onConnect() {
+                console.log('WebSocket connected');
+                AppState.websocketConnected = true;
+                this.updateConnectionStatus(true);
+                this.showConnectionToast('Connected to scanning service', 'success');
+            }
+
+            onDisconnect() {
+                console.log('WebSocket disconnected');
+                AppState.websocketConnected = false;
+                this.updateConnectionStatus(false);
+                this.showConnectionToast('Disconnected from scanning service', 'error');
+                this.attemptReconnect();
+            }
+
+            onError(error) {
+                console.error('WebSocket error:', error);
+                AppState.websocketConnected = false;
+                this.updateConnectionStatus(false);
+                this.showConnectionToast('Connection error', 'error');
+            }
+
+            updateConnectionStatus(connected) {
+                const statusEl = document.getElementById('websocket-status');
+                const indicator = statusEl.querySelector('.status-indicator');
+                const text = statusEl.querySelector('span:last-child');
+                
+                if (connected) {
+                    indicator.className = 'status-indicator status-online';
+                    text.textContent = 'Connected';
+                } else {
+                    indicator.className = 'status-indicator status-offline';
+                    text.textContent = 'Disconnected';
+                }
+            }
+
+            showConnectionToast(message, type) {
+                const toast = document.getElementById('connection-toast');
+                const messageEl = document.getElementById('connection-message');
+                
+                toast.className = `fixed bottom-4 right-4 px-4 py-2 rounded-lg shadow-lg transform transition-transform duration-300 ${
+                    type === 'success' ? 'bg-cyber-green text-white' : 'bg-cyber-red text-white'
+                }`;
+                
+                messageEl.textContent = message;
+                toast.style.transform = 'translateY(0)';
+                
+                setTimeout(() => {
+                    toast.style.transform = 'translateY(100%)';
+                }, 3000);
+            }
+
+            attemptReconnect() {
+                if (this.reconnectAttempts < this.maxReconnectAttempts) {
+                    this.reconnectAttempts++;
+                    setTimeout(() => {
+                        this.connect();
+                    }, 2000 * this.reconnectAttempts);
+                }
+            }
+
+            // Simulate receiving scan progress
+            simulateScanProgress(callback) {
+                let progress = 0;
+                const interval = setInterval(() => {
+                    progress += Math.random() * 15;
+                    if (progress >= 100) {
+                        progress = 100;
+                        clearInterval(interval);
+                    }
+                    callback({
+                        progress: Math.round(progress),
+                        status: this.getProgressStatus(progress),
+                        hostsFound: Math.floor(progress / 10),
+                        portsScanned: Math.floor(progress * 50),
+                        vulnsFound: Math.floor(progress / 20)
+                    });
+                }, 800);
+                return interval;
+            }
+
+            getProgressStatus(progress) {
+                if (progress < 20) return 'Discovering hosts...';
+                if (progress < 40) return 'Scanning ports...';
+                if (progress < 60) return 'Identifying services...';
+                if (progress < 80) return 'Checking vulnerabilities...';
+                if (progress < 100) return 'Generating report...';
+                return 'Scan complete';
+            }
+        }
+
+        // Scan Manager
+        class ScanManager {
+            constructor() {
+                this.currentScanInterval = null;
+            }
+
+            startScan() {
+                if (AppState.isScanning) {
+                    alert('A scan is already in progress');
+                    return;
+                }
+
+                const networkRange = document.getElementById('network-range').value;
+                const scanType = document.getElementById('scan-type').value;
+                const intensity = document.getElementById('scan-intensity').value;
+
+                if (!networkRange) {
+                    alert('Please enter a network range');
+                    return;
+                }
+
+                AppState.isScanning = true;
+                this.updateUI();
+                this.simulateScan();
+            }
+
+            stopScan() {
+                if (this.currentScanInterval) {
+                    clearInterval(this.currentScanInterval);
+                    this.currentScanInterval = null;
+                }
+                AppState.isScanning = false;
+                AppState.scanProgress = 0;
+                this.updateUI();
+                this.hideProgressSection();
+            }
+
+            simulateScan() {
+                this.showProgressSection();
+                
+                // Simulate WebSocket progress updates
+                this.currentScanInterval = wsManager.simulateScanProgress((data) => {
+                    this.updateProgress(data);
+                    
+                    if (data.progress >= 100) {
+                        setTimeout(() => {
+                            this.completeScan();
+                        }, 1000);
+                    }
+                });
+            }
+
+            updateProgress(data) {
+                AppState.scanProgress = data.progress;
+                
+                // Update progress bar
+                const progressBar = document.getElementById('progress-bar');
+                const progressText = document.getElementById('progress-text');
+                const progressPercentage = document.getElementById('progress-percentage');
+                
+                progressBar.style.width = `${data.progress}%`;
+                progressText.textContent = data.status;
+                progressPercentage.textContent = `${data.progress}%`;
+                
+                // Update scan stats
+                document.getElementById('hosts-found').textContent = data.hostsFound;
+                document.getElementById('ports-scanned').textContent = data.portsScanned;
+                document.getElementById('vulns-found').textContent = data.vulnsFound;
+            }
+
+            completeScan() {
+                AppState.isScanning = false;
+                this.generateMockResults();
+                this.hideProgressSection();
+                this.showResults();
+                this.updateDashboardStats();
+                this.updateUI();
+            }
+
+            generateMockResults() {
+                // Generate realistic mock scan results
+                const mockHosts = [
+                    {
+                        ip: '192.168.1.1',
+                        os: 'Linux 4.15.0-Ubuntu',
+                        ports: [22, 80, 443],
+                        vulnerabilities: [
+                            { id: 'CVE-2023-1234', severity: 'high', score: 7.5 },
+                            { id: 'CVE-2023-5678', severity: 'medium', score: 5.2 }
+                        ],
+                        riskScore: 65
+                    },
+                    {
+                        ip: '192.168.1.10',
+                        os: 'Windows 10 Pro',
+                        ports: [135, 139, 445],
+                        vulnerabilities: [
+                            { id: 'CVE-2023-9999', severity: 'critical', score: 9.8 }
+                        ],
+                        riskScore: 89
+                    },
+                    {
+                        ip: '192.168.1.15',
+                        os: 'IoT Device (Camera)',
+                        ports: [80, 554],
+                        vulnerabilities: [
+                            { id: 'CVE-2023-1111', severity: 'critical', score: 9.2 },
+                            { id: 'CVE-2023-2222', severity: 'high', score: 8.1 }
+                        ],
+                        riskScore: 92
+                    }
+                ];
+
+                AppState.scanResults = mockHosts;
+            }
+
+            showProgressSection() {
+                document.getElementById('scan-progress-section').classList.remove('hidden');
+            }
+
+            hideProgressSection() {
+                document.getElementById('scan-progress-section').classList.add('hidden');
+            }
+
+            showResults() {
+                document.getElementById('results-section').classList.remove('hidden');
+                this.populateResultsTable();
+            }
+
+            populateResultsTable() {
+                const tbody = document.getElementById('results-table-body');
+                tbody.innerHTML = '';
+
+                AppState.scanResults.forEach(host => {
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-slate-800/50 transition-colors';
+                    
+                    const riskColor = this.getRiskColor(host.riskScore);
+                    const vulnBadges = host.vulnerabilities.map(vuln => 
+                        `<span class="inline-block px-2 py-1 text-xs rounded-full mr-1 ${this.getSeverityClass(vuln.severity)}">${vuln.severity.toUpperCase()}</span>`
+                    ).join('');
+
+                    row.innerHTML = `
+                        <td class="px-6 py-4">
+                            <div class="flex items-center">
+                                <i class="fas fa-desktop text-slate-400 mr-2"></i>
+                                <span class="font-mono text-sm">${host.ip}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 text-sm text-slate-300">${host.os}</td>
+                        <td class="px-6 py-4">
+                            <div class="flex flex-wrap gap-1">
+                                ${host.ports.map(port => `<span class="px-2 py-1 bg-slate-700 rounded text-xs font-mono">${port}</span>`).join('')}
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            ${vulnBadges}
+                        </td>
+                        <td class="px-6 py-4">
+                            <div class="flex items-center">
+                                <span class="text-sm font-mono ${riskColor}">${host.riskScore}/100</span>
+                                <div class="ml-2 w-16 h-2 bg-slate-700 rounded-full overflow-hidden">
+                                    <div class="h-full ${this.getRiskBgColor(host.riskScore)} transition-all" style="width: ${host.riskScore}%"></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <button class="px-3 py-1 bg-cyber-blue hover:bg-blue-600 text-white text-xs rounded-lg transition-colors">
+                                <i class="fas fa-eye mr-1"></i>Details
+                            </button>
+                        </td>
+                    `;
+                    
+                    tbody.appendChild(row);
+                });
+            }
+
+            getSeverityClass(severity) {
+                const classes = {
+                    critical: 'bg-cyber-red text-white',
+                    high: 'bg-cyber-amber text-white',
+                    medium: 'bg-yellow-500 text-white',
+                    low: 'bg-cyber-green text-white'
+                };
+                return classes[severity] || 'bg-slate-600 text-white';
+            }
+
+            getRiskColor(score) {
+                if (score >= 80) return 'text-cyber-red';
+                if (score >= 60) return 'text-cyber-amber';
+                if (score >= 40) return 'text-yellow-500';
+                return 'text-cyber-green';
+            }
+
+            getRiskBgColor(score) {
+                if (score >= 80) return 'bg-cyber-red';
+                if (score >= 60) return 'bg-cyber-amber';
+                if (score >= 40) return 'bg-yellow-500';
+                return 'bg-cyber-green';
+            }
+
+            updateDashboardStats() {
+                const totalAssets = AppState.scanResults.length;
+                const criticalVulns = AppState.scanResults.reduce((sum, host) => 
+                    sum + host.vulnerabilities.filter(v => v.severity === 'critical').length, 0);
+                const avgRiskScore = Math.round(AppState.scanResults.reduce((sum, host) => sum + host.riskScore, 0) / totalAssets);
+
+                document.getElementById('total-assets').textContent = totalAssets;
+                document.getElementById('critical-vulns').textContent = criticalVulns;
+                document.getElementById('risk-score').textContent = `${avgRiskScore}/100`;
+                document.getElementById('risk-progress').style.width = `${avgRiskScore}%`;
+                document.getElementById('last-scan').textContent = new Date().toLocaleString();
+
+                // Update vulnerability distribution
+                const vulnCounts = { critical: 0, high: 0, medium: 0, low: 0 };
+                AppState.scanResults.forEach(host => {
+                    host.vulnerabilities.forEach(vuln => {
+                        vulnCounts[vuln.severity]++;
+                    });
+                });
+
+                document.getElementById('critical-count').textContent = vulnCounts.critical;
+                document.getElementById('high-count').textContent = vulnCounts.high;
+                document.getElementById('medium-count').textContent = vulnCounts.medium;
+                document.getElementById('low-count').textContent = vulnCounts.low;
+
+                // Update asset types (simplified)
+                document.getElementById('servers-count').textContent = Math.floor(totalAssets * 0.3);
+                document.getElementById('workstations-count').textContent = Math.floor(totalAssets * 0.4);
+                document.getElementById('network-devices-count').textContent = Math.floor(totalAssets * 0.2);
+                document.getElementById('iot-devices-count').textContent = Math.floor(totalAssets * 0.1);
+            }
+
+            updateUI() {
+                const startBtn = document.getElementById('start-scan');
+                const scanStatus = document.getElementById('scan-status');
+                
+                if (AppState.isScanning) {
+                    startBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Scanning...';
+                    startBtn.disabled = true;
+                    startBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                    scanStatus.textContent = 'Scan in progress...';
+                } else {
+                    startBtn.innerHTML = '<i class="fas fa-play mr-2"></i>Start Scan';
+                    startBtn.disabled = false;
+                    startBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    scanStatus.textContent = 'Ready to scan';
+                }
+            }
+        }
+
+        // Initialize managers
+        const wsManager = new WebSocketManager();
+        const scanManager = new ScanManager();
+
+        // Event listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            // Scan controls
+            document.getElementById('start-scan').addEventListener('click', () => {
+                scanManager.startScan();
+            });
+
+            document.getElementById('stop-scan').addEventListener('click', () => {
+                scanManager.stopScan();
+            });
+
+            // Export functionality
+            document.getElementById('export-csv').addEventListener('click', () => {
+                // TODO: Implement CSV export
+                alert('CSV export functionality would be implemented here');
+            });
+
+            document.getElementById('export-pdf').addEventListener('click', () => {
+                // TODO: Implement PDF export
+                alert('PDF export functionality would be implemented here');
+            });
+
+            // Configuration management
+            document.getElementById('save-config').addEventListener('click', () => {
+                const config = {
+                    networkRange: document.getElementById('network-range').value,
+                    scanType: document.getElementById('scan-type').value,
+                    intensity: document.getElementById('scan-intensity').value,
+                    continuousMonitoring: document.getElementById('continuous-monitoring').checked
+                };
+                localStorage.setItem('scanConfig', JSON.stringify(config));
+                alert('Configuration saved successfully');
+            });
+
+            // Load saved configuration
+            const savedConfig = localStorage.getItem('scanConfig');
+            if (savedConfig) {
+                const config = JSON.parse(savedConfig);
+                document.getElementById('network-range').value = config.networkRange || '192.168.1.0/24';
+                document.getElementById('scan-type').value = config.scanType || 'non-auth';
+                document.getElementById('scan-intensity').value = config.intensity || 'stealth';
+                document.getElementById('continuous-monitoring').checked = config.continuousMonitoring || false;
+            }
+
+            // Search and filter functionality
+            document.getElementById('search-assets').addEventListener('input', function() {
+                // TODO: Implement asset search
+                console.log('Searching assets:', this.value);
+            });
+
+            document.getElementById('filter-severity').addEventListener('change', function() {
+                // TODO: Implement severity filtering
+                console.log('Filtering by severity:', this.value);
+            });
+
+            // Advanced mode toggle
+            document.getElementById('advanced-mode').addEventListener('change', function() {
+                // TODO: Show/hide advanced options
+                console.log('Advanced mode:', this.checked);
+            });
+        });
+
+        // Auto-save scan configuration
+        ['network-range', 'scan-type', 'scan-intensity'].forEach(id => {
+            document.getElementById(id).addEventListener('change', function() {
+                const config = {
+                    networkRange: document.getElementById('network-range').value,
+                    scanType: document.getElementById('scan-type').value,
+                    intensity: document.getElementById('scan-intensity').value,
+                    continuousMonitoring: document.getElementById('continuous-monitoring').checked
+                };
+                localStorage.setItem('scanConfig', JSON.stringify(config));
+            });
+        });
+
+        // Periodic connection check
+        setInterval(() => {
+            if (!AppState.websocketConnected && !AppState.isScanning) {
+                // Attempt reconnection
+                wsManager.connect();
+            }
+        }, 30000);
+
+        console.log('CyberGuard Pro initialized successfully');
+    </script>
+</body>
+</html>
