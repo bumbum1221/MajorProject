@@ -95,22 +95,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const currentDevices = new Map(current.devices?.map((d: any) => [d.host, d]) || []);
     
     // Find new devices
-    currentDevices.forEach((device: any, host: string) => {
-      if (!prevDevices.has(host)) {
+    currentDevices.forEach((device: any, host: unknown) => {
+      const hostKey = host as string;
+      if (!prevDevices.has(hostKey)) {
         changes.newDevices.push(device);
       }
     });
     
     // Find removed devices
-    prevDevices.forEach((device: any, host: string) => {
-      if (!currentDevices.has(host)) {
-        changes.removedDevices.push(host);
+    prevDevices.forEach((device: any, host: unknown) => {
+      const hostKey = host as string;
+      if (!currentDevices.has(hostKey)) {
+        changes.removedDevices.push(hostKey);
       }
     });
     
     // Find changed devices and new vulnerabilities
-    currentDevices.forEach((currentDevice: any, host: string) => {
-      const prevDevice = prevDevices.get(host);
+    currentDevices.forEach((currentDevice: any, host: unknown) => {
+      const hostKey = host as string;
+      const prevDevice = prevDevices.get(hostKey);
       if (prevDevice) {
         const deviceChanges: string[] = [];
         
@@ -130,7 +133,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             
             if (!hadVuln) {
               changes.newVulnerabilities.push({
-                host,
+                host: hostKey,
                 port: port.port,
                 vulnerability: vuln
               });
@@ -140,7 +143,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         
         if (deviceChanges.length > 0) {
-          changes.changedDevices.push({ host, changes: deviceChanges });
+          changes.changedDevices.push({ host: hostKey, changes: deviceChanges });
         }
       }
     });
